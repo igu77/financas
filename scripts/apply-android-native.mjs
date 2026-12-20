@@ -1,0 +1,195 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+const NATIVE_SRC_JAVA = path.join(ROOT, 'native-android', 'java');
+const NATIVE_SRC_RES = path.join(ROOT, 'native-android', 'res');
+const ANDROID_MAIN = path.join(ROOT, 'android', 'app', 'src', 'main');
+const ANDROID_JAVA = path.join(ANDROID_MAIN, 'java');
+const ANDROID_RES = path.join(ANDROID_MAIN, 'res');
+const MANIFEST_PATH = path.join(ANDROID_MAIN, 'AndroidManifest.xml');
+
+function copyDirRecursive(srcDir, destDir) {
+  if (!fs.existsSync(srcDir)) return 0;
+  fs.mkdirSync(destDir, { recursive: true });
+  let count = 0;
+
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      count += copyDirRecursive(srcPath, destPath);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, destPath);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function applyLauncherIcons() {
+  const publicDir = path.join(ROOT, 'public');
+  const icon192 = path.join(publicDir, 'pwa-192x192.png');
+  const icon512 = path.join(publicDir, 'pwa-512x512.png');
+  const iconMaskable = path.join(publicDir, 'pwa-maskable-512x512.png');
+
+  if (!fs.existsSync(icon512) && !fs.existsSync(icon192)) {
+    console.log('[apply-android-native] No PWA PNG icons found in public/, skipping launcher icon copy.');
+    return;
+  }
+
+  const mipmapDirs = fs
+    .readdirSync(ANDROID_RES, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name.startsWith('mipmap-') && !d.name.includes('anydpi'))
+    .map((d) => d.name);
+
+  let updated = 0;
+  for (const dirName of mipmapDirs) {
+    const targetDir = path.join(ANDROID_RES, dirName);
+    const useSmall = dirName.includes('mdpi') || dirName.includes('hdpi') || dirName.includes('xhdpi');
+    const baseSource = useSmall && fs.existsSync(icon192) ? icon192 : icon512;
+    const fgSource = fs.existsSync(iconMaskable) ? iconMaskable : baseSource;
+
+    if (fs.existsSync(baseSource)) {
+      fs.copyFileSync(baseSource, path.join(targetDir, 'ic_launcher.png'));
+      fs.copyFileSync(baseSource, path.join(targetDir, 'ic_launcher_round.png'));
+      updated += 2;
+    }
+
+    const fgPath = path.join(targetDir, 'ic_launcher_foreground.png');
+    if (fs.existsSync(fgPath) && fs.existsSync(fgSource)) {
+      fs.copyFileSync(fgSource, fgPath);
+      updated += 1;
+    }
+  }
+
+  const bgValuesPath = path.join(ANDROID_RES, 'values', 'ic_launcher_background.xml');
+  if (fs.existsSync(bgValuesPath)) {
+    const original = fs.readFileSync(bgValuesPath, 'utf8');
+    const patched = original.replace(
+      /(<color\s+name="ic_launcher_background">)[^<]+(<\/color>)/,
+      '$1#FF6B35$2'
+    );
+    if (patched !== original) {
+      fs.writeFileSync(bgValuesPath, patched, 'utf8');
+    }
+  }
+
+  console.log(
+    `[apply-android-native] Copied PWA launcher icon assets (${updated} files across ${mipmapDirs.length} mipmap dirs). ` +
+      'Note: for exact per-density sizing, you may optionally regenerate mipmaps in Android Studio > Image Asset.'
+  );
+}
+
+function patchAndroidManifest() {
+  if (!fs.existsSync(MANIFEST_PATH)) {
+    throw new Error(`AndroidManifest.xml not found at ${MANIFEST_PATH}`);
+  }
+
+  let xml = fs.readFileSync(MANIFEST_PATH, 'utf8');
+  let changed = false;
+
+  // 1. Ensure MainActivity uses launchMode="singleTask"
+  const mainActivityTagRegex = /<activity\b[^>]*android:name="\.MainActivity"[^>]*>/;
+  const activityMatch = xml.match(mainActivityTagRegex);
+  if (!activityMatch) {
+    throw new Error('Could not locate <activity android:name=".MainActivity"> in AndroidManifest.xml');
+  }
+
+  const originalTag = activityMatch[0];
+  let updatedTag = originalTag;
+  if (/\bandroid:launchMode="[^"]*"/.test(updatedTag)) {
+    updatedTag = updatedTag.replace(/\bandroid:launchMode="[^"]*"/, 'android:launchMode="singleTask"');
+  } else {
+    updatedTag = updatedTag.replace(/>$/, '\n            android:launchMode="singleTask">');
+  }
+  if (updatedTag !== originalTag) {
+    xml = xml.replace(originalTag, updatedTag);
+    changed = true;
+  }
+
+  // 2. Ensure android.app.shortcuts <meta-data> and horizonte:// deep-link <intent-filter> inside MainActivity
+  const activityStart = xml.indexOf(updatedTag);
+  const activityCloseIndex = xml.indexOf('</activity>', activityStart);
+  if (activityStart !== -1 && activityCloseIndex !== -1) {
+    const activityBody = xml.slice(activityStart, activityCloseIndex);
+    let additions = '';
+
+    if (!activityBody.includes('android:name="android.app.shortcuts"')) {
+      additions +=
+        '\n            <meta-data\n' +
+        '                android:name="android.app.shortcuts"\n' +
+        '                android:resource="@xml/shortcuts" />\n';
+    }
+
+    if (!activityBody.includes('android:scheme="horizonte"')) {
+      additions +=
+        '\n            <intent-filter>\n' +
+        '                <action android:name="android.intent.action.VIEW" />\n' +
+        '                <category android:name="android.intent.category.DEFAULT" />\n' +
+        '                <category android:name="android.intent.category.BROWSABLE" />\n' +
+        '                <data android:scheme="horizonte" />\n' +
+        '            </intent-filter>\n';
+    }
+
+    if (additions) {
+      xml = xml.slice(0, activityCloseIndex) + additions + '        ' + xml.slice(activityCloseIndex);
+      changed = true;
+    }
+  }
+
+  // 3. Ensure HorizonteWidgetProvider <receiver> inside <application>
+  if (!xml.includes('HorizonteWidgetProvider')) {
+    const appCloseIndex = xml.lastIndexOf('</application>');
+    if (appCloseIndex === -1) {
+      throw new Error('Could not locate </application> in AndroidManifest.xml');
+    }
+
+    const receiverBlock =
+      '\n        <receiver\n' +
+      '            android:name=".HorizonteWidgetProvider"\n' +
+      '            android:exported="true"\n' +
+      '            android:label="@string/widget_horizonte_name">\n' +
+      '            <intent-filter>\n' +
+      '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n' +
+      '            </intent-filter>\n' +
+      '            <meta-data\n' +
+      '                android:name="android.appwidget.provider"\n' +
+      '                android:resource="@xml/widget_horizonte_info" />\n' +
+      '        </receiver>\n\n    ';
+
+    xml = xml.slice(0, appCloseIndex) + receiverBlock + xml.slice(appCloseIndex);
+    changed = true;
+  }
+
+  if (changed) {
+    fs.writeFileSync(MANIFEST_PATH, xml, 'utf8');
+    console.log('[apply-android-native] Patched AndroidManifest.xml (singleTask, shortcuts, deep-link, widget receiver).');
+  } else {
+    console.log('[apply-android-native] AndroidManifest.xml already up to date.');
+  }
+}
+
+function main() {
+  if (!fs.existsSync(ANDROID_MAIN)) {
+    console.error(
+      `[apply-android-native] Error: ${ANDROID_MAIN} does not exist.\n` +
+        'Run "npx cap add android" first, then re-run "node scripts/apply-android-native.mjs".'
+    );
+    process.exit(1);
+  }
+
+  const javaCount = copyDirRecursive(NATIVE_SRC_JAVA, ANDROID_JAVA);
+  const resCount = copyDirRecursive(NATIVE_SRC_RES, ANDROID_RES);
+  console.log(`[apply-android-native] Copied ${javaCount} Java file(s) and ${resCount} resource file(s).`);
+
+  applyLauncherIcons();
+  patchAndroidManifest();
+  console.log('[apply-android-native] Done.');
+}
+
+main();

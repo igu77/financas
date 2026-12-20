@@ -1,0 +1,104 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 (Capacitor 8)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Add Android platform if missing
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Apply native widget, shortcuts and manifest patches
+        run: node scripts/apply-android-native.mjs
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build APK (release if signing secrets exist, else debug)
+        id: build
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && \
+             [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && \
+             [ -n "$ANDROID_KEY_ALIAS" ] && \
+             [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Signing secrets detected: building signed release APK."
+            KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+            ./gradlew --no-daemon assembleRelease \
+              -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+            APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+            if [ -z "$APK_PATH" ]; then
+              echo "Error: signed release APK not found."
+              exit 1
+            fi
+            echo "apk_path=android/$APK_PATH" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=horizonte-de-saldos-release" >> "$GITHUB_OUTPUT"
+          else
+            echo "Signing secrets not configured: building debug APK."
+            ./gradlew --no-daemon assembleDebug
+
+            APK_PATH="$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
+            if [ -z "$APK_PATH" ]; then
+              echo "Error: debug APK not found."
+              exit 1
+            fi
+            echo "apk_path=android/$APK_PATH" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=horizonte-de-saldos-debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.artifact_name }}
+          path: ${{ steps.build.outputs.apk_path }}
+          if-no-files-found: error
+          retention-days: 30

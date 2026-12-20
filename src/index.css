@@ -1,0 +1,203 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --radius-card: 0.875rem;
+  --radius-sheet: 1.5rem;
+}
+
+:root {
+  /* Core surfaces (Light Mode — crisp reference aesthetic) */
+  --bg-canvas: #ffffff;
+  --bg-subtle: #f7f7f8;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f2f3f5;
+  --border-hairline: #ebebee;
+  --border-strong: #d8dae0;
+
+  /* Text hierarchy */
+  --text-primary: #1e2022;
+  --text-secondary: #686d76;
+  --text-muted: #9da2ab;
+  --text-inverse: #ffffff;
+
+  /* Primary brand accent (editable in 1 token) */
+  --accent-primary: #ff6b35;
+  --accent-primary-soft: rgba(255, 107, 53, 0.12);
+  --accent-cta: #1e2022;
+  --accent-cta-hover: #2f3237;
+
+  /* Semantic financial type badges (exact visual rhythm) */
+  --type-entrada: #2d9b4e;
+  --type-saida: #e63946;
+  --type-diario: #ec268f;
+  --type-economia: #70c123;
+  --type-cartao: #7c3aed;
+
+  /* 5-tier Traffic-Light Balance Horizon tokens */
+  --status-danger-deep-bg: #ea6d71;
+  --status-danger-deep-text: #1e1213;
+  --status-danger-bg: #f6c4c6;
+  --status-danger-text: #2a1415;
+  --status-yellow-bg: #fbe9b7;
+  --status-yellow-text: #2c240c;
+  --status-green-bg: #8ff7bd;
+  --status-green-text: #0f291a;
+  --status-green-deep-bg: #93d97e;
+  --status-green-deep-text: #11260b;
+
+  /* Simple semantic labels */
+  --status-green: #16a34a;
+  --status-yellow: #ca8a04;
+  --status-danger: #dc2626;
+  --check-corner: #74d96a;
+
+  /* Today highlight cell */
+  --today-bg: #1e2022;
+  --today-text: #ffffff;
+  --day-alt-bg: #ececef;
+
+  /* Simulation banner */
+  --sim-bg: #fff7ed;
+  --sim-border: #fdba74;
+  --sim-text: #9a3412;
+}
+
+.dark {
+  --bg-canvas: #111315;
+  --bg-subtle: #16181b;
+  --bg-surface: #1a1d21;
+  --bg-elevated: #23272c;
+  --border-hairline: #282c32;
+  --border-strong: #373c44;
+
+  --text-primary: #f1f3f5;
+  --text-secondary: #a1a7b3;
+  --text-muted: #6f7682;
+  --text-inverse: #111315;
+
+  --accent-primary: #ff7a45;
+  --accent-primary-soft: rgba(255, 122, 69, 0.16);
+  --accent-cta: #f1f3f5;
+  --accent-cta-hover: #dce0e6;
+
+  --type-entrada: #34d36e;
+  --type-saida: #f85763;
+  --type-diario: #f44ca4;
+  --type-economia: #8fd942;
+  --type-cartao: #9d6aff;
+
+  --status-danger-deep-bg: #7f292f;
+  --status-danger-deep-text: #ffe5e6;
+  --status-danger-bg: #542327;
+  --status-danger-text: #ffd6d8;
+  --status-yellow-bg: #524118;
+  --status-yellow-text: #fef0c3;
+  --status-green-bg: #184e34;
+  --status-green-text: #ccfae0;
+  --status-green-deep-bg: #23531d;
+  --status-green-deep-text: #d7f8cf;
+
+  --status-green: #4ade80;
+  --status-yellow: #facc15;
+  --status-danger: #f87171;
+  --check-corner: #3da835;
+
+  --today-bg: #f1f3f5;
+  --today-text: #111315;
+  --day-alt-bg: #1f2227;
+
+  --sim-bg: #2c1c0f;
+  --sim-border: #9a3412;
+  --sim-text: #fed7aa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: contain;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Custom subtle scrollbars for desktop multi-month grid */
+.thin-scroll::-webkit-scrollbar {
+  height: 8px;
+  width: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 9999px;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeInFast {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInFast 150ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-fade-in {
+    animation: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

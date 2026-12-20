@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="launch_add"
+        android:shortcutLongLabel="@string/shortcut_add_long"
+        android:shortcutShortLabel="@string/shortcut_add_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="horizonte://add"
+            android:targetClass="br.com.horizontedesaldos.app.MainActivity"
+            android:targetPackage="br.com.horizontedesaldos.app">
+            <extra
+                android:name="shortcut_action"
+                android:value="add" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutId="launch_today"
+        android:shortcutLongLabel="@string/shortcut_today_long"
+        android:shortcutShortLabel="@string/shortcut_today_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="horizonte://today"
+            android:targetClass="br.com.horizontedesaldos.app.MainActivity"
+            android:targetPackage="br.com.horizontedesaldos.app">
+            <extra
+                android:name="shortcut_action"
+                android:value="today" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_totais"
+        android:shortcutId="launch_totais"
+        android:shortcutLongLabel="@string/shortcut_totais_long"
+        android:shortcutShortLabel="@string/shortcut_totais_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="horizonte://totais"
+            android:targetClass="br.com.horizontedesaldos.app.MainActivity"
+            android:targetPackage="br.com.horizontedesaldos.app">
+            <extra
+                android:name="shortcut_action"
+                android:value="totais" />
+        </intent>
+    </shortcut>
+</shortcuts>

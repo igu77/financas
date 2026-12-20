@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_horizonte_name">Horizonte de Saldos</string>
+    <string name="widget_horizonte_description">Resumo rápido do saldo de hoje, status e diário com atalho para lançar gastos.</string>
+    <string name="widget_horizonte_header">Resumo rápido · Widget de hoje</string>
+    <string name="widget_horizonte_status_default">Status: Atenção · Diário hoje R$ 0,00 / R$ 0,00</string>
+    <string name="widget_add_button_desc">Lançar movimentação</string>
+
+    <string name="shortcut_add_short">Lançar</string>
+    <string name="shortcut_add_long">Novo lançamento</string>
+    <string name="shortcut_today_short">Hoje</string>
+    <string name="shortcut_today_long">Ir para saldo de hoje</string>
+    <string name="shortcut_totais_short">Totais</string>
+    <string name="shortcut_totais_long">Abrir totais do mês</string>
+</resources>

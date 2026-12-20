@@ -1,0 +1,6 @@
+{
+  "name": "Horizonte de Saldos",
+  "description": "Controle e projeção financeira pessoal dia a dia em BRL, com semáforo de saldos, diário rápido, cartões, metas e simulador.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
