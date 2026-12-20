@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <ImageView
+        android:id="@+id/saldos_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <ImageView
+            android:id="@+id/saldos_privacy_btn"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="end"
+            android:layout_marginBottom="4dp"
+            android:clickable="true"
+            android:contentDescription="Alternar privacidade"
+            android:focusable="true"
+            android:padding="2dp"
+            android:src="@drawable/ic_widget_eye"
+            android:visibility="gone" />
+
+        <FrameLayout android:id="@+id/saldo_row_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginBottom="5dp" android:layout_weight="1" android:clickable="true" android:focusable="true">
+            <ImageView android:id="@+id/saldo_bg_0" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="14dp">
+                <TextView android:id="@+id/saldo_date_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="hoje" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                <TextView android:id="@+id/saldo_val_0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:ellipsize="end" android:fontFeatureSettings="tnum" android:gravity="end" android:maxLines="1" android:text="R$ 0,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout android:id="@+id/saldo_row_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginBottom="5dp" android:layout_weight="1" android:clickable="true" android:focusable="true">
+            <ImageView android:id="@+id/saldo_bg_1" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="14dp">
+                <TextView android:id="@+id/saldo_date_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="amanhã" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                <TextView android:id="@+id/saldo_val_1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:ellipsize="end" android:fontFeatureSettings="tnum" android:gravity="end" android:maxLines="1" android:text="R$ 0,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout android:id="@+id/saldo_row_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginBottom="5dp" android:layout_weight="1" android:clickable="true" android:focusable="true">
+            <ImageView android:id="@+id/saldo_bg_2" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="14dp">
+                <TextView android:id="@+id/saldo_date_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="--/--" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                <TextView android:id="@+id/saldo_val_2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:ellipsize="end" android:fontFeatureSettings="tnum" android:gravity="end" android:maxLines="1" android:text="R$ 0,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout android:id="@+id/saldo_row_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginBottom="5dp" android:layout_weight="1" android:clickable="true" android:focusable="true">
+            <ImageView android:id="@+id/saldo_bg_3" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="14dp">
+                <TextView android:id="@+id/saldo_date_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="--/--" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                <TextView android:id="@+id/saldo_val_3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:ellipsize="end" android:fontFeatureSettings="tnum" android:gravity="end" android:maxLines="1" android:text="R$ 0,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout android:id="@+id/saldo_row_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clickable="true" android:focusable="true">
+            <ImageView android:id="@+id/saldo_bg_4" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="14dp">
+                <TextView android:id="@+id/saldo_date_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="--/--" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                <TextView android:id="@+id/saldo_val_4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:ellipsize="end" android:fontFeatureSettings="tnum" android:gravity="end" android:maxLines="1" android:text="R$ 0,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1,172 +1,201 @@
 package br.com.horizontedesaldos.app;
 
-import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.SizeF;
+import android.view.View;
 import android.widget.RemoteViews;
-import java.text.NumberFormat;
-import java.util.Locale;
-import org.json.JSONObject;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * Native Android Home Screen Widget for Horizonte de Saldos.
- * Reads localStorage["horizonte_widget_snapshot"] synced via WidgetBridgePlugin
- * into SharedPreferences("HorizonteWidgetPrefs") under key "snapshot_json".
+ * Upgraded "Resumo rápido" AppWidgetProvider with One UI 8.5+ visual system,
+ * full resize responsiveness, privacy mode, and per-widget customization.
  */
 public class HorizonteWidgetProvider extends AppWidgetProvider {
-    private static final int REQUEST_CODE_TODAY = 1001;
-    private static final int REQUEST_CODE_ADD = 1002;
-    private static final String FALLBACK_BRL = "R$ 0,00";
-
-    private static final class TierStyle {
-        final String label;
-        final int backgroundColor;
-        final int primaryTextColor;
-        final int secondaryTextColor;
-
-        TierStyle(String label, String bgHex, String textHex, String subtextHex) {
-            this.label = label;
-            this.backgroundColor = Color.parseColor(bgHex);
-            this.primaryTextColor = Color.parseColor(textHex);
-            this.secondaryTextColor = Color.parseColor(subtextHex);
+    @Override
+    public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
+        for (int id : appWidgetIds) {
+            updateSingleWidget(context, manager, id);
         }
     }
 
     @Override
-    public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        for (int appWidgetId : appWidgetIds) {
-            updateSingleWidget(context, appWidgetManager, appWidgetId);
-        }
+    public void onAppWidgetOptionsChanged(
+        Context context,
+        AppWidgetManager manager,
+        int appWidgetId,
+        Bundle newOptions
+    ) {
+        updateSingleWidget(context, manager, appWidgetId);
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        WidgetConfig.delete(context, appWidgetIds);
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        super.onReceive(context, intent);
+        WidgetSizeHelper.handlePrivacyBroadcast(
+            context,
+            intent,
+            WidgetConfig.KIND_RESUMO,
+            () -> updateAllWidgets(context)
+        );
     }
 
     public static void updateAllWidgets(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         ComponentName provider = new ComponentName(context, HorizonteWidgetProvider.class);
         int[] ids = manager.getAppWidgetIds(provider);
-        if (ids != null && ids.length > 0) {
+        if (ids != null) {
             for (int id : ids) {
                 updateSingleWidget(context, manager, id);
             }
         }
     }
 
-    private static void updateSingleWidget(
-        Context context,
-        AppWidgetManager appWidgetManager,
-        int appWidgetId
-    ) {
-        SharedPreferences prefs =
-            context.getSharedPreferences(WidgetBridgePlugin.PREFS_NAME, Context.MODE_PRIVATE);
-        String rawJson = prefs.getString(WidgetBridgePlugin.KEY_SNAPSHOT_JSON, null);
+    public static void updateSingleWidget(Context context, AppWidgetManager manager, int appWidgetId) {
+        WidgetConfig cfg = WidgetConfig.load(context, appWidgetId, WidgetConfig.KIND_RESUMO);
+        WidgetData data = WidgetData.load(context);
 
-        double saldoHoje = 0.0;
-        double diarioHojeGasto = 0.0;
-        double diarioCotaDia = 0.0;
-        String tierHoje = "";
-        boolean hasSnapshot = false;
-
-        if (rawJson != null && !rawJson.trim().isEmpty()) {
-            try {
-                JSONObject json = new JSONObject(rawJson);
-                saldoHoje = json.optDouble("saldoHoje", 0.0);
-                diarioHojeGasto = json.optDouble("diarioHojeGasto", 0.0);
-                diarioCotaDia = json.optDouble("diarioCotaDia", 0.0);
-                tierHoje = json.optString("tierHoje", "yellow");
-                hasSnapshot = true;
-            } catch (Exception ignored) {
-                hasSnapshot = false;
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Map<SizeF, RemoteViews> viewsMap = new LinkedHashMap<>();
+            viewsMap.put(new SizeF(140f, 56f), buildViews(context, appWidgetId, cfg, data, 210f, 70f, R.layout.widget_horizonte_compact));
+            viewsMap.put(new SizeF(210f, 96f), buildViews(context, appWidgetId, cfg, data, 300f, 128f, R.layout.widget_horizonte_resumo));
+            viewsMap.put(new SizeF(230f, 160f), buildViews(context, appWidgetId, cfg, data, 310f, 186f, R.layout.widget_horizonte_expanded));
+            manager.updateAppWidget(appWidgetId, new RemoteViews(viewsMap));
+        } else {
+            Bundle opts = manager.getAppWidgetOptions(appWidgetId);
+            float wDp = WidgetSizeHelper.getMinWidthDp(opts, 280f);
+            float hDp = WidgetSizeHelper.getMinHeightDp(opts, 120f);
+            int layoutId = hDp < 88f
+                ? R.layout.widget_horizonte_compact
+                : (hDp >= 164f ? R.layout.widget_horizonte_expanded : R.layout.widget_horizonte_resumo);
+            manager.updateAppWidget(appWidgetId, buildViews(context, appWidgetId, cfg, data, wDp, hDp, layoutId));
         }
+    }
 
-        TierStyle style = resolveTierStyle(hasSnapshot ? tierHoje : "empty");
+    public static RemoteViews buildViews(
+        Context context,
+        int appWidgetId,
+        WidgetConfig cfg,
+        WidgetData data,
+        float wDp,
+        float hDp,
+        int layoutId
+    ) {
+        WidgetThemeHelper.ResolvedPalette palette =
+            WidgetThemeHelper.resolve(context, cfg, data, WidgetConfig.KIND_RESUMO, 14f);
+        float textScale = cfg.getTextScaleMultiplier();
 
-        String balanceText = hasSnapshot ? formatBRL(saldoHoje) : FALLBACK_BRL;
-        String gastoText = hasSnapshot ? formatBRL(diarioHojeGasto) : FALLBACK_BRL;
-        String cotaText = hasSnapshot ? formatBRL(diarioCotaDia) : FALLBACK_BRL;
-        String statusLine = "Status: " + style.label + " · Diário hoje " + gastoText + " / " + cotaText;
+        RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
 
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_horizonte_resumo);
+        Bitmap cardBmp = WidgetDrawables.roundedCard(
+            wDp,
+            hDp,
+            palette.outerRadiusDp,
+            palette.cardBg,
+            palette.border,
+            1f
+        );
+        views.setImageViewBitmap(R.id.widget_bg_shape, cardBmp);
 
-        // Apply dynamic rounded background color without losing shape corners
-        views.setInt(R.id.widget_bg_shape, "setColorFilter", style.backgroundColor);
+        String balanceText = WidgetData.formatMoney(data.saldoHoje, true, cfg.privacyMode);
+        String gastoText = WidgetData.formatMoney(data.diarioHojeGasto, true, cfg.privacyMode);
+        String cotaText = WidgetData.formatMoney(data.diarioCotaDia, true, cfg.privacyMode);
+        String fimMesText = WidgetData.formatMoney(data.saldoFimMes, true, cfg.privacyMode);
+        String statusLabel = WidgetData.statusLabel(data.tierHoje);
 
-        views.setTextViewText(R.id.widget_header_label, "Resumo rápido · Widget de hoje");
-        views.setTextColor(R.id.widget_header_label, style.secondaryTextColor);
+        views.setTextViewText(R.id.widget_header_label, "Resumo rápido · Hoje");
+        views.setTextColor(R.id.widget_header_label, palette.textSecondary);
+        WidgetSizeHelper.applySafeTextSize(views, R.id.widget_header_label, Math.max(10f, 11.5f * textScale));
 
         views.setTextViewText(R.id.widget_balance_value, balanceText);
-        views.setTextColor(R.id.widget_balance_value, style.primaryTextColor);
-
-        views.setTextViewText(R.id.widget_status_line, statusLine);
-        views.setTextColor(R.id.widget_status_line, style.secondaryTextColor);
-
-        // Tapping widget body opens app directly on "Hoje" (Saldos)
-        PendingIntent openTodayIntent = createShortcutPendingIntent(
-            context,
-            "today",
-            REQUEST_CODE_TODAY
+        views.setTextColor(R.id.widget_balance_value, palette.textPrimary);
+        float baseHero = layoutId == R.layout.widget_horizonte_compact ? 21f : 27f;
+        WidgetSizeHelper.applySafeTextSize(
+            views,
+            R.id.widget_balance_value,
+            WidgetSizeHelper.fitCurrencySp(baseHero, balanceText, wDp - 80f, textScale)
         );
-        views.setOnClickPendingIntent(R.id.widget_root, openTodayIntent);
 
-        // Tapping "+" button opens app directly on "Lançar"
-        PendingIntent openAddIntent = createShortcutPendingIntent(
-            context,
-            "add",
-            REQUEST_CODE_ADD
-        );
-        views.setOnClickPendingIntent(R.id.widget_add_button, openAddIntent);
-
-        appWidgetManager.updateAppWidget(appWidgetId, views);
-    }
-
-    private static PendingIntent createShortcutPendingIntent(
-        Context context,
-        String action,
-        int requestCode
-    ) {
-        Intent intent = new Intent(context, MainActivity.class);
-        intent.setAction(Intent.ACTION_VIEW);
-        intent.setData(Uri.parse("horizonte://" + action));
-        intent.putExtra(WidgetBridgePlugin.EXTRA_SHORTCUT_ACTION, action);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-
-        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        return PendingIntent.getActivity(context, requestCode, intent, flags);
-    }
-
-    private static TierStyle resolveTierStyle(String tier) {
-        // Exact dark-theme status tokens aligned with src/index.css and tierLabel() in src/utils/engine.ts
-        switch (tier) {
-            case "danger_deep":
-                return new TierStyle("Crítico", "#7F292F", "#FFE5E6", "#F4C2C5");
-            case "danger":
-                return new TierStyle("Negativo", "#542327", "#FFD6D8", "#E6B6BA");
-            case "yellow":
-                return new TierStyle("Atenção", "#524118", "#FEF0C3", "#E3D29D");
-            case "green":
-                return new TierStyle("Confortável", "#184E34", "#CCFAE0", "#A3E0BF");
-            case "green_deep":
-                return new TierStyle("Excelente", "#23531D", "#D7F8CF", "#B2E0A8");
-            default:
-                return new TierStyle("Atenção", "#1A1D21", "#F1F3F5", "#A1A7B3");
-        }
-    }
-
-    private static String formatBRL(double value) {
-        try {
-            if (Double.isNaN(value) || Double.isInfinite(value)) {
-                return FALLBACK_BRL;
+        if (layoutId != R.layout.widget_horizonte_compact) {
+            StringBuilder line = new StringBuilder();
+            if (cfg.resumoShowStatusText) {
+                line.append("Status: ").append(statusLabel);
             }
-            NumberFormat nf = NumberFormat.getCurrencyInstance(new Locale("pt", "BR"));
-            String formatted = nf.format(value);
-            return formatted != null ? formatted : FALLBACK_BRL;
-        } catch (Exception ignored) {
-            return FALLBACK_BRL;
+            if (cfg.resumoShowDailyLine) {
+                if (line.length() > 0) line.append(" · ");
+                line.append("Diário ").append(gastoText).append(" / ").append(cotaText);
+            }
+            if (line.length() > 0) {
+                views.setViewVisibility(R.id.widget_status_line, View.VISIBLE);
+                views.setTextViewText(R.id.widget_status_line, line.toString());
+                views.setTextColor(R.id.widget_status_line, palette.textSecondary);
+            } else {
+                views.setViewVisibility(R.id.widget_status_line, View.GONE);
+            }
         }
+
+        if (layoutId == R.layout.widget_horizonte_expanded) {
+            String meta = "Fim do mês: " + fimMesText + "  ·  Atualizado às " + data.atualizadoEm;
+            views.setTextViewText(R.id.widget_footer_meta, meta);
+            views.setTextColor(R.id.widget_footer_meta, palette.textSecondary);
+        }
+
+        // Quick-add "+" button
+        if (cfg.resumoShowAddButton) {
+            views.setViewVisibility(R.id.widget_add_button, View.VISIBLE);
+            int orange = WidgetThemeHelper.parseHex(data.accentOrangeHex, WidgetThemeHelper.COLOR_BRAND_ORANGE);
+            Bitmap addBmp = WidgetDrawables.roundedCard(40f, 40f, 20f, orange, Color.TRANSPARENT, 0f);
+            views.setImageViewBitmap(R.id.widget_add_bg, addBmp);
+            views.setOnClickPendingIntent(
+                R.id.widget_add_button,
+                WidgetSizeHelper.createAppActionIntent(context, appWidgetId, 42, "lancar_principal", null)
+            );
+        } else {
+            views.setViewVisibility(R.id.widget_add_button, View.GONE);
+        }
+
+        // Optional privacy eye button
+        if (layoutId != R.layout.widget_horizonte_compact) {
+            if (cfg.resumoShowPrivacyBtn) {
+                views.setViewVisibility(R.id.widget_privacy_btn, View.VISIBLE);
+                views.setImageViewResource(
+                    R.id.widget_privacy_btn,
+                    cfg.privacyMode ? R.drawable.ic_widget_eye_off : R.drawable.ic_widget_eye
+                );
+                views.setInt(R.id.widget_privacy_btn, "setColorFilter", palette.textSecondary);
+                views.setOnClickPendingIntent(
+                    R.id.widget_privacy_btn,
+                    WidgetSizeHelper.createPrivacyToggleIntent(
+                        context,
+                        HorizonteWidgetProvider.class,
+                        appWidgetId,
+                        WidgetConfig.KIND_RESUMO
+                    )
+                );
+            } else {
+                views.setViewVisibility(R.id.widget_privacy_btn, View.GONE);
+            }
+        }
+
+        // Body tap opens "hoje"
+        views.setOnClickPendingIntent(
+            R.id.widget_root,
+            WidgetSizeHelper.createAppActionIntent(context, appWidgetId, 41, "hoje", null)
+        );
+
+        return views;
     }
 }

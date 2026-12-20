@@ -255,9 +255,60 @@ export interface MonthSummary {
   cardTotalsById: Record<string, number>;
 }
 
+export type WidgetStatusKey =
+  | 'vermelho_forte'
+  | 'vermelho'
+  | 'atencao'
+  | 'verde'
+  | 'verde_forte';
+
+export interface WidgetDiarioSnapshot {
+  medio: number;
+  previsto: number;
+  gastoHoje: number;
+  limiteHoje: number;
+  progressoPct: number;
+  restanteMes: number;
+  diasRestantes: number;
+  medioFormatado: string;
+  previstoFormatado: string;
+  gastoHojeFormatado: string;
+  limiteHojeFormatado: string;
+  restanteMesFormatado: string;
+}
+
+export interface WidgetSaldoDiaSnapshot {
+  isoDate: string;
+  labelCurta: string; // "hoje", "amanhã" ou "DD/MM"
+  dataDM: string; // "DD/MM"
+  saldo: number;
+  saldoFormatado: string;
+  statusKey: WidgetStatusKey;
+  bgHex: string;
+  textHex: string;
+}
+
+export interface WidgetThemeSnapshot {
+  isDark: boolean;
+  bgCanvas: string;
+  bgSurface: string;
+  bgElevated: string;
+  border: string;
+  textPrimary: string;
+  textSecondary: string;
+  accentOrange: string;
+  diarioPink: string;
+  entradaGreen: string;
+  saidaRed: string;
+  economiaLime: string;
+  cartaoPurple: string;
+  tiers: Record<WidgetStatusKey, { bgHex: string; textHex: string; label: string }>;
+}
+
 /** Compact JSON state ready for native widgets (WidgetKit / Android AppWidget) */
 export interface WidgetSnapshot {
   updatedAt: string;
+  atualizadoEm: string;
   referenceDate: string;
   saldoHoje: number;
   tierHoje: BalanceTier;
@@ -269,6 +320,10 @@ export interface WidgetSnapshot {
   performanceMes: number;
   shortcutAddUrl: string;
   shortcutTodayUrl: string;
+  // Rich fields for One UI 8.5+ multi-widget suite
+  diario: WidgetDiarioSnapshot;
+  saldosProximos: WidgetSaldoDiaSnapshot[];
+  tema: WidgetThemeSnapshot;
 }
 
 export interface DebtAmortizationResult {

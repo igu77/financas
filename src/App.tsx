@@ -86,47 +86,100 @@ export default function App() {
   const [pendingCalcDrilldown, setPendingCalcDrilldown] = useState<CalcDrilldownKey | null>(null);
 
   const executeShortcutAction = useCallback(
-    (action: NativeShortcutAction) => {
-      if (action === 'add') {
+    (payloadOrAction: NativeShortcutAction | { action: NativeShortcutAction; date?: string }) => {
+      const action = typeof payloadOrAction === 'string' ? payloadOrAction : payloadOrAction.action;
+      const targetDate =
+        typeof payloadOrAction === 'string' || !payloadOrAction.date
+          ? todayStr
+          : payloadOrAction.date;
+      const targetYM = parseISODate(targetDate);
+
+      const openEntryModal = (type: EntryType) => {
         setEditingEntry(null);
-        setEntryDefaultDate(todayStr);
-        setEntryDefaultType('diario');
+        setEntryDefaultDate(targetDate);
+        setEntryDefaultType(type);
         setEntrySheetOpen(true);
-      } else if (action === 'today') {
-        setAnchorYear(todayYM.year);
-        setAnchorMonth(todayYM.month);
+      };
+
+      const focusDateOnSaldos = (column?: GridColumnKey) => {
+        setAnchorYear(targetYM.year);
+        setAnchorMonth(targetYM.month);
+        if (column) setMobileColumn(column);
         setActiveTab('saldos');
         setMenuModule('hub');
         setTimeout(() => {
           const el =
-            document.getElementById(`day-row-${todayStr}`) ??
-            document.getElementById(`mobile-day-row-${todayStr}`);
+            document.getElementById(`day-row-${targetDate}`) ??
+            document.getElementById(`mobile-day-row-${targetDate}`);
           el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 80);
-      } else if (action === 'totais') {
-        setActiveTab('totais');
-        setMenuModule('hub');
+        }, 90);
+      };
+
+      switch (action) {
+        case 'add':
+        case 'lancar_diario':
+        case 'lancar_principal':
+          openEntryModal('diario');
+          break;
+        case 'lancar_entrada':
+          openEntryModal('entrada');
+          break;
+        case 'lancar_saida':
+          openEntryModal('saida');
+          break;
+        case 'lancar_extra':
+          // Real app type with lime-green circular "E" badge is 'economia'
+          openEntryModal('economia');
+          break;
+        case 'lancar_cartao':
+          openEntryModal('cartao');
+          break;
+        case 'diario':
+          focusDateOnSaldos('diarios');
+          break;
+        case 'today':
+        case 'hoje':
+          focusDateOnSaldos();
+          break;
+        case 'totais':
+          setActiveTab('totais');
+          setMenuModule('hub');
+          break;
       }
     },
-    [todayStr, todayYM.year, todayYM.month]
+    [todayStr]
   );
 
-  // Handle PWA shortcut query params (?action=add|today, ?tab=totais)
+  // Handle PWA shortcut query params (?action=..., ?tab=..., ?date=YYYY-MM-DD)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const action = params.get('action');
     const tab = params.get('tab');
+    const dateParam = params.get('date') ?? undefined;
     if (tab === 'totais' || tab === 'tags' || tab === 'menu' || tab === 'saldos') {
       setActiveTab(tab);
     }
-    if (action === 'add') {
-      executeShortcutAction('add');
-    } else if (action === 'today') {
-      executeShortcutAction('today');
+    if (action) {
+      const normalized = action.toLowerCase();
+      if (
+        normalized === 'add' ||
+        normalized === 'today' ||
+        normalized === 'hoje' ||
+        normalized === 'diario' ||
+        normalized === 'totais' ||
+        normalized === 'lancar_entrada' ||
+        normalized === 'lancar_saida' ||
+        normalized === 'lancar_diario' ||
+        normalized === 'lancar_extra' ||
+        normalized === 'lancar_cartao' ||
+        normalized === 'lancar_principal'
+      ) {
+        executeShortcutAction({ action: normalized, date: dateParam });
+      }
     }
   }, [executeShortcutAction]);
 
-  // Handle Android Widget & App Shortcuts (cold-start + onNewIntent) and foreground sync
+  // Handle Android Widgets & App Shortcuts (cold-start + onNewIntent) and foreground sync
   useEffect(() => {
     return registerNativeBridgeListeners(executeShortcutAction);
   }, [executeShortcutAction]);

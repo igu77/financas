@@ -142,33 +142,81 @@ function patchAndroidManifest() {
     }
   }
 
-  // 3. Ensure HorizonteWidgetProvider <receiver> inside <application>
-  if (!xml.includes('HorizonteWidgetProvider')) {
+  // 3. Ensure all 4 widget <receiver> entries inside <application>
+  const receivers = [
+    {
+      name: '.HorizonteWidgetProvider',
+      label: '@string/widget_horizonte_name',
+      resource: '@xml/widget_horizonte_info',
+    },
+    {
+      name: '.DiarioWidgetProvider',
+      label: '@string/widget_diario_name',
+      resource: '@xml/widget_diario_info',
+    },
+    {
+      name: '.AtalhosWidgetProvider',
+      label: '@string/widget_atalhos_name',
+      resource: '@xml/widget_atalhos_info',
+    },
+    {
+      name: '.SaldosWidgetProvider',
+      label: '@string/widget_saldos_name',
+      resource: '@xml/widget_saldos_info',
+    },
+  ];
+
+  for (const r of receivers) {
+    if (!xml.includes(`android:name="${r.name}"`)) {
+      const appCloseIndex = xml.lastIndexOf('</application>');
+      if (appCloseIndex === -1) {
+        throw new Error('Could not locate </application> in AndroidManifest.xml');
+      }
+
+      const receiverBlock =
+        `\n        <receiver\n` +
+        `            android:name="${r.name}"\n` +
+        `            android:exported="true"\n` +
+        `            android:label="${r.label}">\n` +
+        `            <intent-filter>\n` +
+        `                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n` +
+        `            </intent-filter>\n` +
+        `            <meta-data\n` +
+        `                android:name="android.appwidget.provider"\n` +
+        `                android:resource="${r.resource}" />\n` +
+        `        </receiver>\n\n    `;
+
+      xml = xml.slice(0, appCloseIndex) + receiverBlock + xml.slice(appCloseIndex);
+      changed = true;
+    }
+  }
+
+  // 4. Ensure WidgetConfigActivity (APPWIDGET_CONFIGURE) inside <application>
+  if (!xml.includes('android:name=".WidgetConfigActivity"')) {
     const appCloseIndex = xml.lastIndexOf('</application>');
     if (appCloseIndex === -1) {
       throw new Error('Could not locate </application> in AndroidManifest.xml');
     }
 
-    const receiverBlock =
-      '\n        <receiver\n' +
-      '            android:name=".HorizonteWidgetProvider"\n' +
-      '            android:exported="true"\n' +
-      '            android:label="@string/widget_horizonte_name">\n' +
-      '            <intent-filter>\n' +
-      '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n' +
-      '            </intent-filter>\n' +
-      '            <meta-data\n' +
-      '                android:name="android.appwidget.provider"\n' +
-      '                android:resource="@xml/widget_horizonte_info" />\n' +
-      '        </receiver>\n\n    ';
+    const configActivityBlock =
+      `\n        <activity\n` +
+      `            android:name=".WidgetConfigActivity"\n` +
+      `            android:exported="true"\n` +
+      `            android:label="Personalizar widget">\n` +
+      `            <intent-filter>\n` +
+      `                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />\n` +
+      `            </intent-filter>\n` +
+      `        </activity>\n\n    `;
 
-    xml = xml.slice(0, appCloseIndex) + receiverBlock + xml.slice(appCloseIndex);
+    xml = xml.slice(0, appCloseIndex) + configActivityBlock + xml.slice(appCloseIndex);
     changed = true;
   }
 
   if (changed) {
     fs.writeFileSync(MANIFEST_PATH, xml, 'utf8');
-    console.log('[apply-android-native] Patched AndroidManifest.xml (singleTask, shortcuts, deep-link, widget receiver).');
+    console.log(
+      '[apply-android-native] Patched AndroidManifest.xml (singleTask, shortcuts, deep-link, 4 widget receivers, WidgetConfigActivity).'
+    );
   } else {
     console.log('[apply-android-native] AndroidManifest.xml already up to date.');
   }

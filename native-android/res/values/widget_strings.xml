@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_horizonte_name">Horizonte de Saldos</string>
-    <string name="widget_horizonte_description">Resumo rápido do saldo de hoje, status e diário com atalho para lançar gastos.</string>
-    <string name="widget_horizonte_header">Resumo rápido · Widget de hoje</string>
-    <string name="widget_horizonte_status_default">Status: Atenção · Diário hoje R$ 0,00 / R$ 0,00</string>
+    <!-- Resumo rápido (existente) -->
+    <string name="widget_horizonte_name">Resumo rápido</string>
+    <string name="widget_horizonte_description">Saldo de hoje, status e atalho rápido</string>
+    <string name="widget_horizonte_header">Resumo rápido · Hoje</string>
+    <string name="widget_horizonte_status_default">Status: Atenção · Diário R$ 0,00 / R$ 0,00</string>
     <string name="widget_add_button_desc">Lançar movimentação</string>
 
+    <!-- Diário -->
+    <string name="widget_diario_name">Diário</string>
+    <string name="widget_diario_description">Diário médio do mês e a previsão de diário</string>
+
+    <!-- Atalhos -->
+    <string name="widget_atalhos_name">Atalhos</string>
+    <string name="widget_atalhos_description">Atalhos para lançar movimentações</string>
+
+    <!-- Saldos -->
+    <string name="widget_saldos_name">Saldos</string>
+    <string name="widget_saldos_description">Saldo de hoje e próximos dias com cores do semáforo</string>
+
+    <!-- Atalhos do ícone do app (App Shortcuts) -->
     <string name="shortcut_add_short">Lançar</string>
     <string name="shortcut_add_long">Novo lançamento</string>
     <string name="shortcut_today_short">Hoje</string>

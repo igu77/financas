@@ -2,16 +2,32 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
-export type NativeShortcutAction = 'add' | 'today' | 'totais';
+export type NativeShortcutAction =
+  | 'add'
+  | 'today'
+  | 'hoje'
+  | 'diario'
+  | 'totais'
+  | 'lancar_entrada'
+  | 'lancar_saida'
+  | 'lancar_diario'
+  | 'lancar_extra'
+  | 'lancar_cartao'
+  | 'lancar_principal';
+
+export interface WidgetActionPayload {
+  action: NativeShortcutAction;
+  date?: string; // Optional YYYY-MM-DD when tapping a day strip in Saldos widget
+}
 
 export const WIDGET_SNAPSHOT_STORAGE_KEY = 'horizonte_widget_snapshot';
 
 interface WidgetBridgePlugin {
   updateSnapshot(options: { snapshotJson: string }): Promise<void>;
-  consumePendingAction(): Promise<{ action?: string | null }>;
+  consumePendingAction(): Promise<{ action?: string | null; date?: string | null }>;
   addListener(
     eventName: 'shortcutAction',
-    listenerFunc: (data: { action: string }) => void
+    listenerFunc: (data: { action: string; date?: string | null }) => void
   ): Promise<PluginListenerHandle>;
 }
 
@@ -25,54 +41,112 @@ export function isNativePlatform(): boolean {
   }
 }
 
+function normalizeIsoDate(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : undefined;
+}
+
+function mapActionToken(token: string): NativeShortcutAction | null {
+  switch (token) {
+    case 'add':
+    case 'lancar':
+    case 'lançar':
+      return 'add';
+    case 'lancar_principal':
+    case 'principal':
+      return 'lancar_principal';
+    case 'lancar_entrada':
+    case 'entrada':
+      return 'lancar_entrada';
+    case 'lancar_saida':
+    case 'saida':
+      return 'lancar_saida';
+    case 'lancar_diario':
+      return 'lancar_diario';
+    case 'lancar_extra':
+    case 'lancar_economia':
+    case 'extra':
+    case 'economia':
+      return 'lancar_extra';
+    case 'lancar_cartao':
+    case 'cartao':
+    case 'credito':
+      return 'lancar_cartao';
+    case 'today':
+    case 'saldos':
+      return 'today';
+    case 'hoje':
+      return 'hoje';
+    case 'diario':
+    case 'diarios':
+      return 'diario';
+    case 'totais':
+    case 'totals':
+      return 'totais';
+    default:
+      return null;
+  }
+}
+
 /**
  * Pure parser that normalizes action strings or URLs sent by
  * Android AppWidgets, App Shortcuts, or PWA shortcuts.
  */
 export function parseShortcutAction(raw: string | null | undefined): NativeShortcutAction | null {
+  return parseShortcutPayload(raw)?.action ?? null;
+}
+
+/**
+ * Pure parser returning both the normalized action and optional ISO date (YYYY-MM-DD).
+ */
+export function parseShortcutPayload(
+  raw: string | null | undefined,
+  explicitDate?: string | null
+): WidgetActionPayload | null {
+  const safeExplicitDate = normalizeIsoDate(explicitDate);
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim().toLowerCase();
   if (!trimmed) return null;
 
-  if (trimmed === 'add' || trimmed === 'lancar' || trimmed === 'lançar') {
-    return 'add';
-  }
-  if (trimmed === 'today' || trimmed === 'hoje' || trimmed === 'saldos') {
-    return 'today';
-  }
-  if (trimmed === 'totais' || trimmed === 'totals') {
-    return 'totais';
+  const direct = mapActionToken(trimmed);
+  if (direct) {
+    return safeExplicitDate ? { action: direct, date: safeExplicitDate } : { action: direct };
   }
 
   try {
     const parsed = new URL(trimmed, 'https://horizontedesaldos.local');
     const actionParam = parsed.searchParams.get('action');
     const tabParam = parsed.searchParams.get('tab');
-    const hostOrPath = `${parsed.hostname}${parsed.pathname}`.replace(/\/+/g, '/');
+    const dateParam = normalizeIsoDate(parsed.searchParams.get('date')) ?? safeExplicitDate;
+    const hostOrPath = `${parsed.hostname}${parsed.pathname}`.replace(/\/+/g, '/').replace(/^\/|\/$/g, '');
 
-    if (actionParam === 'add' || hostOrPath.endsWith('/add') || hostOrPath === 'add') {
-      return 'add';
-    }
-    if (actionParam === 'today' || hostOrPath.endsWith('/today') || hostOrPath === 'today') {
-      return 'today';
-    }
-    if (tabParam === 'totais' || hostOrPath.endsWith('/totais') || hostOrPath === 'totais') {
-      return 'totais';
+    const resolved =
+      (actionParam ? mapActionToken(actionParam) : null) ??
+      (tabParam ? mapActionToken(tabParam) : null) ??
+      mapActionToken(hostOrPath.split('/').pop() ?? hostOrPath);
+
+    if (resolved) {
+      return dateParam ? { action: resolved, date: dateParam } : { action: resolved };
     }
   } catch {
     // Fallback string matching below
   }
 
-  if (trimmed.includes('action=add')) return 'add';
-  if (trimmed.includes('action=today')) return 'today';
-  if (trimmed.includes('tab=totais')) return 'totais';
+  const fallbackMatch = trimmed.match(/(?:action|tab)=([a-z_]+)/);
+  if (fallbackMatch) {
+    const mapped = mapActionToken(fallbackMatch[1]);
+    if (mapped) {
+      return safeExplicitDate ? { action: mapped, date: safeExplicitDate } : { action: mapped };
+    }
+  }
 
   return null;
 }
 
 /**
  * Sends the latest Horizonte widget snapshot JSON to native Android SharedPreferences
- * and triggers an immediate AppWidget update. Safely no-ops on web/PWA.
+ * and triggers an immediate update on ALL 4 AppWidgetProviders. Safely no-ops on web/PWA.
  */
 export async function syncWidgetSnapshotToNative(snapshotJson?: string): Promise<void> {
   if (!isNativePlatform()) return;
@@ -106,11 +180,11 @@ export async function configureNativeStatusBar(theme: 'light' | 'dark'): Promise
 }
 
 /**
- * Subscribes to native commands from the Android Home Screen Widget and App Shortcuts
+ * Subscribes to native commands from all Android Home Screen Widgets and App Shortcuts
  * (both cold-start and warm onNewIntent), and syncs the widget snapshot on resume.
  */
 export function registerNativeBridgeListeners(
-  onAction: (action: NativeShortcutAction) => void
+  onAction: (payload: WidgetActionPayload) => void
 ): () => void {
   if (!isNativePlatform()) {
     return () => {};
@@ -119,10 +193,10 @@ export function registerNativeBridgeListeners(
   let disposed = false;
   const handles: PluginListenerHandle[] = [];
 
-  const handleRawAction = (raw?: string | null) => {
+  const handleRawAction = (raw?: string | null, date?: string | null) => {
     if (disposed) return;
-    const action = parseShortcutAction(raw);
-    if (action) onAction(action);
+    const payload = parseShortcutPayload(raw, date);
+    if (payload) onAction(payload);
   };
 
   // Sync current snapshot immediately on app launch
@@ -130,12 +204,12 @@ export function registerNativeBridgeListeners(
 
   // Consume any pending action sent while the WebView was booting (cold start)
   void WidgetBridge.consumePendingAction()
-    .then((result) => handleRawAction(result?.action))
+    .then((result) => handleRawAction(result?.action, result?.date))
     .catch(() => {});
 
   // Listen to live shortcut/widget intents while WebView is already running (onNewIntent)
   void WidgetBridge.addListener('shortcutAction', (data) => {
-    handleRawAction(data?.action);
+    handleRawAction(data?.action, data?.date);
   })
     .then((h) => {
       if (disposed) void h.remove();
@@ -143,7 +217,7 @@ export function registerNativeBridgeListeners(
     })
     .catch(() => {});
 
-  // Handle deep-link URIs (e.g. horizonte://add, horizonte://today, horizonte://totais)
+  // Handle deep-link URIs (e.g. horizonte://lancar_entrada, horizonte://hoje?date=2026-12-22)
   void CapApp.addListener('appUrlOpen', (data) => {
     handleRawAction(data?.url);
   })

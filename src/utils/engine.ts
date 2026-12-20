@@ -687,28 +687,161 @@ export function simulateDebtAmortization(
   };
 }
 
+function mapTierToStatusKey(tier: BalanceTier): 'vermelho_forte' | 'vermelho' | 'atencao' | 'verde' | 'verde_forte' {
+  switch (tier) {
+    case 'danger_deep':
+      return 'vermelho_forte';
+    case 'danger':
+      return 'vermelho';
+    case 'yellow':
+      return 'atencao';
+    case 'green':
+      return 'verde';
+    case 'green_deep':
+      return 'verde_forte';
+  }
+}
+
+function formatBRLWidget(value: number): string {
+  const safe = Number.isFinite(value) && Math.abs(value) >= 0.005 ? value : 0;
+  try {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+      .format(safe)
+      .replace(/\u00A0/g, ' ');
+  } catch {
+    return `R$ ${safe.toFixed(2).replace('.', ',')}`;
+  }
+}
+
+function formatTimeSaoPaulo(date: Date): string {
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  } catch {
+    const h = String(date.getHours()).padStart(2, '0');
+    const m = String(date.getMinutes()).padStart(2, '0');
+    return `${h}:${m}`;
+  }
+}
+
 /** Build compact JSON snapshot ready for native iOS WidgetKit / Android AppWidgets */
 export function buildWidgetSnapshot(
   state: FinanceState,
   todayStr: string
 ): WidgetSnapshot {
-  const { year, month } = parseISODate(todayStr);
-  const [summary] = computeMonthRange(state, year, month, 1, todayStr);
+  const { year, month, day: todayDay } = parseISODate(todayStr);
+  // Compute 2 months so saldosProximos always has 7+ consecutive days even at month end
+  const [summary, nextSummary] = computeMonthRange(state, year, month, 2, todayStr);
   const todayRow = summary.days.find((d) => d.date === todayStr) ?? summary.days[summary.days.length - 1];
 
+  const isDark = state.settings.theme === 'dark';
+  const tierPalette: Record<
+    'vermelho_forte' | 'vermelho' | 'atencao' | 'verde' | 'verde_forte',
+    { bgHex: string; textHex: string; label: string }
+  > = isDark
+    ? {
+        vermelho_forte: { bgHex: '#7F292F', textHex: '#FFE5E6', label: 'Crítico' },
+        vermelho: { bgHex: '#542327', textHex: '#FFD6D8', label: 'Negativo' },
+        atencao: { bgHex: '#524118', textHex: '#FEF0C3', label: 'Atenção' },
+        verde: { bgHex: '#184E34', textHex: '#CCFAE0', label: 'Confortável' },
+        verde_forte: { bgHex: '#23531D', textHex: '#D7F8CF', label: 'Excelente' },
+      }
+    : {
+        vermelho_forte: { bgHex: '#EA6D71', textHex: '#1E1213', label: 'Crítico' },
+        vermelho: { bgHex: '#F6C4C6', textHex: '#2A1415', label: 'Negativo' },
+        atencao: { bgHex: '#FBE9B7', textHex: '#2C240C', label: 'Atenção' },
+        verde: { bgHex: '#8FF7BD', textHex: '#0F291A', label: 'Confortável' },
+        verde_forte: { bgHex: '#93D97E', textHex: '#11260B', label: 'Excelente' },
+      };
+
+  const allUpcomingDays = [...summary.days, ...(nextSummary?.days ?? [])].filter(
+    (d) => d.date >= todayStr
+  );
+  const saldosProximos = allUpcomingDays.slice(0, 7).map((d, idx) => {
+    const statusKey = mapTierToStatusKey(d.tier);
+    const dataDM = `${String(d.day).padStart(2, '0')}/${String(d.month).padStart(2, '0')}`;
+    const labelCurta = idx === 0 ? 'hoje' : idx === 1 ? 'amanhã' : dataDM;
+    return {
+      isoDate: d.date,
+      labelCurta,
+      dataDM,
+      saldo: d.runningBalance,
+      saldoFormatado: formatBRLWidget(d.runningBalance),
+      statusKey,
+      bgHex: tierPalette[statusKey].bgHex,
+      textHex: tierPalette[statusKey].textHex,
+    };
+  });
+
+  const diarioMedio = summary.calculations.diarioMedio;
+  const diarioPrevisto = summary.dailyQuota;
+  const gastoHoje = todayRow?.diariosRealizado ?? 0;
+  const progressoPct =
+    diarioPrevisto > 0
+      ? Math.round(Math.max(0, Math.min(999, (diarioMedio / diarioPrevisto) * 100)))
+      : diarioMedio > 0
+        ? 100
+        : 0;
+  const restanteMes = round2(
+    Math.max(0, state.settings.monthlyDailyEstimate - summary.totals.diariosRealizado)
+  );
+  const diasRestantes = Math.max(0, summary.daysInMonth - todayDay);
+
+  const now = new Date();
   return {
-    updatedAt: new Date().toISOString(),
+    updatedAt: now.toISOString(),
+    atualizadoEm: formatTimeSaoPaulo(now),
     referenceDate: todayStr,
     saldoHoje: todayRow?.runningBalance ?? state.settings.initialBalance,
     tierHoje: todayRow?.tier ?? 'green',
     saldoFimMes: summary.closingBalance,
     tierFimMes: summary.closingTier,
-    diarioHojeGasto: todayRow?.diariosRealizado ?? 0,
-    diarioCotaDia: summary.dailyQuota,
-    diarioMedioMes: summary.calculations.diarioMedio,
+    diarioHojeGasto: gastoHoje,
+    diarioCotaDia: diarioPrevisto,
+    diarioMedioMes: diarioMedio,
     performanceMes: summary.calculations.performance,
     shortcutAddUrl: '/?action=add',
     shortcutTodayUrl: '/?action=today',
+    diario: {
+      medio: diarioMedio,
+      previsto: diarioPrevisto,
+      gastoHoje,
+      limiteHoje: diarioPrevisto,
+      progressoPct,
+      restanteMes,
+      diasRestantes,
+      medioFormatado: formatBRLWidget(diarioMedio),
+      previstoFormatado: formatBRLWidget(diarioPrevisto),
+      gastoHojeFormatado: formatBRLWidget(gastoHoje),
+      limiteHojeFormatado: formatBRLWidget(diarioPrevisto),
+      restanteMesFormatado: formatBRLWidget(restanteMes),
+    },
+    saldosProximos,
+    tema: {
+      isDark,
+      bgCanvas: isDark ? '#111315' : '#FFFFFF',
+      bgSurface: isDark ? '#1A1D21' : '#FFFFFF',
+      bgElevated: isDark ? '#23272C' : '#F2F3F5',
+      border: isDark ? '#282C32' : '#EBEBEE',
+      textPrimary: isDark ? '#F1F3F5' : '#1E2022',
+      textSecondary: isDark ? '#A1A7B3' : '#686D76',
+      accentOrange: isDark ? '#FF7A45' : '#FF6B35',
+      diarioPink: isDark ? '#F44CA4' : '#EC268F',
+      entradaGreen: isDark ? '#34D36E' : '#2D9B4E',
+      saidaRed: isDark ? '#F85763' : '#E63946',
+      economiaLime: isDark ? '#8FD942' : '#70C123',
+      cartaoPurple: isDark ? '#9D6AFF' : '#7C3AED',
+      tiers: tierPalette,
+    },
   };
 }
 

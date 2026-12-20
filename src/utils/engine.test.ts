@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildWidgetSnapshot,
   calculateDailyQuota,
   classifyBalanceTier,
   computeFirstInvoiceDueYM,
@@ -306,3 +307,52 @@ test('simulateDebtAmortization computes saved interest and reduced months', () =
   assert.ok(res.interestSaved > 0);
   assert.ok(res.newMonths < res.originalMonths);
 });
+
+test('buildWidgetSnapshot preserves legacy fields and computes 7-day rollover across month boundary', () => {
+  const state = makeEmptyState({
+    entries: [
+      {
+        id: 'd_today',
+        type: 'diario',
+        title: 'Mercado',
+        amount: 120,
+        date: '2026-12-28',
+        status: 'pago',
+        tagIds: [],
+        createdAt: '2026-12-28',
+        frequency: 'unica',
+        recurrenceMode: 'unica',
+      },
+    ],
+    settings: {
+      ...makeEmptyState().settings,
+      theme: 'dark',
+      initialBalance: 2000,
+      initialBalanceDate: '2026-12-01',
+      monthlyDailyEstimate: 3100, // 100/day in Dec & Jan
+    },
+  });
+
+  const snap = buildWidgetSnapshot(state, '2026-12-28');
+  // Legacy fields intact
+  assert.equal(snap.referenceDate, '2026-12-28');
+  assert.equal(typeof snap.saldoHoje, 'number');
+  assert.equal(snap.diarioHojeGasto, 120);
+  assert.equal(snap.diarioCotaDia, 100);
+  assert.equal(snap.shortcutAddUrl, '/?action=add');
+  assert.equal(snap.shortcutTodayUrl, '/?action=today');
+  // Enriched fields
+  assert.match(snap.atualizadoEm, /^\d{2}:\d{2}$/);
+  assert.equal(snap.diario.previsto, 100);
+  assert.equal(snap.diario.diasRestantes, 3);
+  assert.equal(snap.saldosProximos.length, 7);
+  assert.equal(snap.saldosProximos[0].labelCurta, 'hoje');
+  assert.equal(snap.saldosProximos[0].isoDate, '2026-12-28');
+  assert.equal(snap.saldosProximos[1].labelCurta, 'amanhã');
+  assert.equal(snap.saldosProximos[4].isoDate, '2027-01-01');
+  assert.equal(snap.saldosProximos[4].dataDM, '01/01');
+  assert.equal(snap.tema.isDark, true);
+  assert.equal(snap.tema.accentOrange, '#FF7A45');
+  assert.ok(snap.tema.tiers.vermelho_forte.bgHex.startsWith('#'));
+});
+
