@@ -11,6 +11,7 @@ import type {
 import { formatBRL, formatDateBR, maskCurrencyInput, parseBRLInput } from '../../utils/format';
 import { computeCardUsedLimit } from '../../utils/engine';
 import { AppSelect } from '../AppSelect';
+import { AppDatePicker } from '../AppDatePicker';
 
 interface CardsModuleProps {
   cards: CreditCard[];
@@ -617,10 +618,21 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
                 </p>
               )}
               <div className="grid grid-cols-2 gap-2.5">
-                <label className="text-xs text-[var(--text-secondary)]">
-                  Data da compra
-                  <input type="date" value={pDate} onChange={(e) => setPDate(e.target.value)} className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs tabular-nums text-[var(--text-primary)]" />
-                </label>
+                <div>
+                  <label htmlFor="purchase-date" className="mb-1 block text-xs text-[var(--text-secondary)]">
+                    Data da compra
+                  </label>
+                  <AppDatePicker
+                    id="purchase-date"
+                    value={pDate}
+                    onChange={setPDate}
+                    todayStr={todayStr}
+                    title="Data da compra"
+                    ariaLabel="Data da compra"
+                    compact
+                    className="min-h-[42px]"
+                  />
+                </div>
                 <div>
                   <label htmlFor="purchase-tag" className="mb-1 block text-xs text-[var(--text-secondary)]">
                     Tag (opcional)

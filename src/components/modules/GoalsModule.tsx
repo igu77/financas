@@ -3,6 +3,7 @@ import { ArrowLeft, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-r
 import type { FinanceEntry, GoalItem } from '../../types/finance';
 import { formatBRL, formatDateBR, maskCurrencyInput, parseBRLInput } from '../../utils/format';
 import { AppSelect } from '../AppSelect';
+import { AppDatePicker } from '../AppDatePicker';
 
 const GOAL_COLORS = ['#2563EB', '#10B981', '#F97316', '#7C3AED', '#EC4899', '#0EA5E9'];
 
@@ -461,15 +462,22 @@ export const GoalsModule: React.FC<GoalsModuleProps> = ({
                 />
               </label>
 
-              <label className="text-xs text-[var(--text-secondary)]">
-                Data desejada
-                <input
-                  type="date"
+              <div>
+                <label htmlFor="goal-target-date" className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  Data desejada
+                </label>
+                <AppDatePicker
+                  id="goal-target-date"
                   value={targetDate}
-                  onChange={(e) => setTargetDate(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--text-primary)]"
+                  onChange={setTargetDate}
+                  todayStr={todayStr}
+                  title="Data desejada"
+                  ariaLabel="Data desejada"
+                  placeholder="Sem prazo"
+                  allowClear
+                  className="min-h-[42px]"
                 />
-              </label>
+              </div>
 
               <button
                 type="submit"
@@ -546,15 +554,20 @@ export const GoalsModule: React.FC<GoalsModuleProps> = ({
                 )}
               </label>
 
-              <label className="text-xs text-[var(--text-secondary)]">
-                Data da movimentação
-                <input
-                  type="date"
+              <div>
+                <label htmlFor="goal-movement-date" className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  Data da movimentação
+                </label>
+                <AppDatePicker
+                  id="goal-movement-date"
                   value={movementDate}
-                  onChange={(e) => setMovementDate(e.target.value)}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--text-primary)]"
+                  onChange={setMovementDate}
+                  todayStr={todayStr}
+                  title="Data da movimentação"
+                  ariaLabel="Data da movimentação"
+                  className="min-h-[42px]"
                 />
-              </label>
+              </div>
 
               <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2.5">
                 <input

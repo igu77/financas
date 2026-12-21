@@ -16,6 +16,7 @@ import {
 } from '../utils/format';
 import { entryTypeToBadgeKind, TagChevronSwatch, TypeBadge } from './TypeBadge';
 import { AppSelect, type AppSelectOption } from './AppSelect';
+import { AppDatePicker } from './AppDatePicker';
 
 const TYPE_OPTIONS: Array<{ type: EntryType; label: string }> = [
   { type: 'diario', label: 'Diário' },
@@ -39,6 +40,7 @@ interface EntrySheetProps {
   open: boolean;
   onClose: () => void;
   defaultDate: string;
+  todayStr?: string;
   defaultType?: EntryType;
   editingEntry?: ExpandedEntry | null;
   tags: TagItem[];
@@ -90,6 +92,7 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
   open,
   onClose,
   defaultDate,
+  todayStr,
   defaultType = 'diario',
   editingEntry,
   tags,
@@ -450,12 +453,21 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                 <label htmlFor="entry-date" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
                   {type === 'cartao' && cardMode === 'completo' && cardId ? 'Data da compra' : 'Data'}
                 </label>
-                <input
+                <AppDatePicker
                   id="entry-date"
-                  type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                  onChange={setDate}
+                  todayStr={todayStr}
+                  title={
+                    type === 'cartao' && cardMode === 'completo' && cardId
+                      ? 'Data da compra'
+                      : 'Data do lançamento'
+                  }
+                  ariaLabel={
+                    type === 'cartao' && cardMode === 'completo' && cardId
+                      ? 'Data da compra'
+                      : 'Data do lançamento'
+                  }
                 />
               </div>
 

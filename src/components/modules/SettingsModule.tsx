@@ -26,6 +26,7 @@ import {
   shareNativeFile,
 } from '../../native/widgetBridge';
 import { getTierCellStyle } from '../TypeBadge';
+import { AppDatePicker } from '../AppDatePicker';
 
 interface SettingsModuleProps {
   state: FinanceState;
@@ -375,15 +376,20 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             </div>
           </div>
 
-          <label className="text-xs text-[var(--text-secondary)]">
-            Data de partida do saldo inicial
-            <input
-              type="date"
+          <div>
+            <label htmlFor="settings-initial-balance-date" className="mb-1 block text-xs text-[var(--text-secondary)]">
+              Data de partida do saldo inicial
+            </label>
+            <AppDatePicker
+              id="settings-initial-balance-date"
               value={settings.initialBalanceDate}
-              onChange={(e) => onUpdateSettings({ initialBalanceDate: e.target.value })}
-              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--text-primary)]"
+              onChange={(iso) => onUpdateSettings({ initialBalanceDate: iso })}
+              todayStr={todayStr}
+              title="Data do saldo inicial"
+              ariaLabel="Data de partida do saldo inicial"
+              className="min-h-[42px]"
             />
-          </label>
+          </div>
           <label className="text-xs text-[var(--text-secondary)]">
             Previsão mensal de Diários (R$)
             <input

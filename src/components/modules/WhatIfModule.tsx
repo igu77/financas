@@ -31,6 +31,7 @@ import {
 import { computeMonthRange, tierLabel } from '../../utils/engine';
 import { getTierCellStyle } from '../TypeBadge';
 import { AppSelect } from '../AppSelect';
+import { AppDatePicker } from '../AppDatePicker';
 
 interface WhatIfModuleProps {
   realState: FinanceState;
@@ -362,15 +363,17 @@ export const WhatIfModule: React.FC<WhatIfModuleProps> = ({
                 className="min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs tabular-nums text-[var(--text-primary)] sm:col-span-1"
               />
             )}
-            <input
-              type="date"
-              aria-label="Data de início do lançamento simulado"
-              value={entryStartDate}
-              onChange={(e) => setEntryStartDate(e.target.value)}
-              className={`min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs tabular-nums text-[var(--text-primary)] ${
-                entryRecurrence === 'fixa' ? 'sm:col-span-2' : 'sm:col-span-3'
-              }`}
-            />
+            <div className={entryRecurrence === 'fixa' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+              <AppDatePicker
+                value={entryStartDate}
+                onChange={setEntryStartDate}
+                todayStr={todayStr}
+                title="Data de início"
+                ariaLabel="Data de início do lançamento simulado"
+                compact
+                className="min-h-[40px]"
+              />
+            </div>
           </div>
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -494,13 +497,17 @@ export const WhatIfModule: React.FC<WhatIfModuleProps> = ({
                 placeholder="Parcelas"
                 className="min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs tabular-nums text-[var(--text-primary)] sm:col-span-2"
               />
-              <input
-                type="date"
-                aria-label="Data da compra simulada"
-                value={purchaseDate}
-                onChange={(e) => setPurchaseDate(e.target.value)}
-                className="min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs tabular-nums text-[var(--text-primary)] sm:col-span-2"
-              />
+              <div className="sm:col-span-2">
+                <AppDatePicker
+                  value={purchaseDate}
+                  onChange={setPurchaseDate}
+                  todayStr={todayStr}
+                  title="Data da compra"
+                  ariaLabel="Data da compra simulada"
+                  compact
+                  className="min-h-[40px]"
+                />
+              </div>
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

@@ -964,6 +964,7 @@ export default function App() {
         open={entrySheetOpen}
         onClose={() => setEntrySheetOpen(false)}
         defaultDate={entryDefaultDate}
+        todayStr={todayStr}
         defaultType={entryDefaultType}
         editingEntry={editingEntry}
         tags={state.tags}
