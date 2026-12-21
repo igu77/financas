@@ -631,7 +631,7 @@ export function computeCardUsedLimit(
   return round2(expanded.reduce((acc, item) => acc + item.amount, 0));
 }
 
-/** Simulate early amortization / extra monthly payment on a debt */
+/** Simulate early amortization / extra monthly payment on a debt (PRICE or SAC) */
 export function simulateDebtAmortization(
   debt: DebtItem,
   extraMonthlyPayment: number,
@@ -639,6 +639,52 @@ export function simulateDebtAmortization(
 ): DebtAmortizationResult {
   const r = Math.max(0, debt.monthlyInterestRate) / 100;
   const maxMonths = 360;
+  const safeExtra = Math.max(0, extraMonthlyPayment);
+  const safeLump = Math.max(0, lumpSumPayment);
+
+  if (debt.system === 'SAC') {
+    const baseAmort = debt.remainingMonths > 0 ? debt.balance / debt.remainingMonths : debt.balance;
+
+    const runSacSchedule = (balanceStart: number, monthlyAmort: number) => {
+      let bal = Math.max(0, balanceStart);
+      let totalInterest = 0;
+      const balances: number[] = [];
+      if (monthlyAmort <= 0 || bal <= 0.01) {
+        return { months: 0, totalInterest: 0, balances };
+      }
+      for (let m = 1; m <= maxMonths && bal > 0.01; m++) {
+        const interest = bal * r;
+        totalInterest += interest;
+        const amort = Math.min(bal, monthlyAmort);
+        bal = Math.max(0, bal - amort);
+        balances.push(round2(bal));
+      }
+      return { months: balances.length, totalInterest: round2(totalInterest), balances };
+    };
+
+    const orig = runSacSchedule(debt.balance, baseAmort);
+    const accel = runSacSchedule(Math.max(0, debt.balance - safeLump), baseAmort + safeExtra);
+
+    const len = Math.max(orig.balances.length, accel.balances.length, 1);
+    const schedule = [];
+    for (let i = 0; i < Math.min(len, 60); i++) {
+      schedule.push({
+        month: i + 1,
+        originalBalance: orig.balances[i] ?? 0,
+        acceleratedBalance: accel.balances[i] ?? 0,
+      });
+    }
+
+    return {
+      originalMonths: orig.months,
+      newMonths: accel.months,
+      monthsSaved: Math.max(0, orig.months - accel.months),
+      originalTotalInterest: orig.totalInterest,
+      newTotalInterest: accel.totalInterest,
+      interestSaved: round2(Math.max(0, orig.totalInterest - accel.totalInterest)),
+      schedule,
+    };
+  }
 
   const runSchedule = (balanceStart: number, payment: number) => {
     let bal = Math.max(0, balanceStart);
@@ -664,7 +710,7 @@ export function simulateDebtAmortization(
     debt.remainingMonths > 0 ? debt.balance / debt.remainingMonths : debt.balance
   );
   const orig = runSchedule(debt.balance, basePayment);
-  const accel = runSchedule(Math.max(0, debt.balance - lumpSumPayment), basePayment + extraMonthlyPayment);
+  const accel = runSchedule(Math.max(0, debt.balance - safeLump), basePayment + safeExtra);
 
   const len = Math.max(orig.balances.length, accel.balances.length, 1);
   const schedule = [];
@@ -845,8 +891,9 @@ export function buildWidgetSnapshot(
   };
 }
 
-/** Aggregate 2026 Wrapped / Retrospectiva metrics */
-export interface Wrapped2026Data {
+/** Aggregate annual Wrapped / Retrospectiva metrics */
+export interface WrappedYearData {
+  year: number;
   totalEntradas: number;
   totalSaidas: number;
   totalCartao: number;
@@ -873,9 +920,16 @@ export interface Wrapped2026Data {
   greenMonthsCount: number;
 }
 
-export function buildWrapped2026(state: FinanceState, todayStr: string): Wrapped2026Data {
-  const summaries = computeMonthRange(state, 2026, 1, 12, todayStr);
+export type Wrapped2026Data = WrappedYearData;
+
+export function buildWrappedForYear(
+  state: FinanceState,
+  year: number,
+  todayStr: string
+): WrappedYearData {
+  const summaries = computeMonthRange(state, year, 1, 12, todayStr);
   const shortLabels = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const baseKey = `${year}-01`;
 
   let totalEntradas = 0;
   let totalSaidas = 0;
@@ -883,8 +937,8 @@ export function buildWrapped2026(state: FinanceState, todayStr: string): Wrapped
   let totalEconomizado = 0;
   let totalDiarios = 0;
   let greenMonthsCount = 0;
-  let bestMonth = { label: shortLabels[0], key: '2026-01', performance: -Infinity };
-  let worstMonth = { label: shortLabels[0], key: '2026-01', performance: Infinity };
+  let bestMonth = { label: shortLabels[0], key: baseKey, performance: -Infinity };
+  let worstMonth = { label: shortLabels[0], key: baseKey, performance: Infinity };
   let highestInvoice = { label: shortLabels[0], value: 0 };
   let lowestInvoice = { label: shortLabels[0], value: Infinity };
   let totalDiarioDays = 0;
@@ -956,6 +1010,7 @@ export function buildWrapped2026(state: FinanceState, todayStr: string): Wrapped
     .slice(0, 5);
 
   return {
+    year,
     totalEntradas,
     totalSaidas,
     totalCartao,
@@ -975,4 +1030,8 @@ export function buildWrapped2026(state: FinanceState, todayStr: string): Wrapped
     monthlySeries,
     greenMonthsCount,
   };
+}
+
+export function buildWrapped2026(state: FinanceState, todayStr: string): WrappedYearData {
+  return buildWrappedForYear(state, 2026, todayStr);
 }

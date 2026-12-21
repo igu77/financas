@@ -406,10 +406,14 @@ export function useFinanceStore() {
 
   const updateCard = useCallback(
     (id: string, patch: Partial<CreditCard>) => {
-      mutateState((prev) => ({
-        ...prev,
-        cards: prev.cards.map((c) => (c.id === id ? { ...c, ...patch } : c)),
-      }));
+      mutateState(
+        (prev) => ({
+          ...prev,
+          cards: prev.cards.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+        }),
+        true,
+        'Cartão atualizado.'
+      );
     },
     [mutateState]
   );
@@ -421,6 +425,9 @@ export function useFinanceStore() {
           ...prev,
           cards: prev.cards.filter((c) => c.id !== id),
           cardPurchases: prev.cardPurchases.filter((p) => p.cardId !== id),
+          entries: prev.entries.map((e) =>
+            e.cardId === id ? { ...e, cardId: undefined } : e
+          ),
         }),
         true,
         'Cartão removido.'
@@ -446,6 +453,28 @@ export function useFinanceStore() {
     [mutateState, todayStr]
   );
 
+  const updateCardPurchase = useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<
+          CardPurchase,
+          'cardId' | 'title' | 'totalAmount' | 'installments' | 'purchaseDate' | 'tagIds' | 'notes'
+        >
+      >
+    ) => {
+      mutateState(
+        (prev) => ({
+          ...prev,
+          cardPurchases: prev.cardPurchases.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+        }),
+        true,
+        'Compra do cartão atualizada.'
+      );
+    },
+    [mutateState]
+  );
+
   const deleteCardPurchase = useCallback(
     (id: string) => {
       mutateState(
@@ -465,7 +494,12 @@ export function useFinanceStore() {
     (goal: Omit<GoalItem, 'id' | 'createdAt'>) => {
       mutateState((prev) => ({
         ...prev,
-        goals: [...prev.goals, { ...goal, id: generateId('goal'), createdAt: todayStr }],
+        goals: [
+          ...(goal.isEmergencyFund
+            ? prev.goals.map((g) => (g.isEmergencyFund ? { ...g, isEmergencyFund: false } : g))
+            : prev.goals),
+          { ...goal, id: generateId('goal'), createdAt: todayStr },
+        ],
       }));
       pushToast(`Meta "${goal.title}" criada.`);
     },
@@ -474,10 +508,20 @@ export function useFinanceStore() {
 
   const updateGoal = useCallback(
     (id: string, patch: Partial<GoalItem>) => {
-      mutateState((prev) => ({
-        ...prev,
-        goals: prev.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
-      }));
+      mutateState(
+        (prev) => ({
+          ...prev,
+          goals: prev.goals.map((g) => {
+            if (g.id === id) return { ...g, ...patch };
+            if (patch.isEmergencyFund && g.isEmergencyFund) {
+              return { ...g, isEmergencyFund: false };
+            }
+            return g;
+          }),
+        }),
+        true,
+        'Meta atualizada.'
+      );
     },
     [mutateState]
   );
@@ -503,6 +547,35 @@ export function useFinanceStore() {
       pushToast(`Dívida "${debt.name}" cadastrada.`);
     },
     [mutateState, todayStr, pushToast]
+  );
+
+  const updateDebt = useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<
+          DebtItem,
+          | 'name'
+          | 'balance'
+          | 'monthlyInterestRate'
+          | 'remainingMonths'
+          | 'monthlyPayment'
+          | 'dueDay'
+          | 'system'
+          | 'notes'
+        >
+      >
+    ) => {
+      mutateState(
+        (prev) => ({
+          ...prev,
+          debts: prev.debts.map((d) => (d.id === id ? { ...d, ...patch } : d)),
+        }),
+        true,
+        'Dívida atualizada.'
+      );
+    },
+    [mutateState]
   );
 
   const deleteDebt = useCallback(
@@ -636,11 +709,13 @@ export function useFinanceStore() {
     updateCard,
     deleteCard,
     addCardPurchase,
+    updateCardPurchase,
     deleteCardPurchase,
     addGoal,
     updateGoal,
     deleteGoal,
     addDebt,
+    updateDebt,
     deleteDebt,
     saveScenario,
     deleteScenario,

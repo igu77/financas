@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildWidgetSnapshot,
+  buildWrapped2026,
+  buildWrappedForYear,
   calculateDailyQuota,
   classifyBalanceTier,
   computeFirstInvoiceDueYM,
@@ -388,5 +390,99 @@ test('negative initialBalance propagates accurately in daily projection', () => 
   assert.equal(oct.days[2].tier, 'yellow');
   assert.equal(oct.closingBalance, 300);
 });
+
+test('simulateDebtAmortization supports SAC with constant amortization and decreasing interest', () => {
+  // 12,000 balance, 1% monthly interest, 12 remaining months
+  // Base SAC amortization = 1,000/month. Original interest = (12000+11000+...+1000)*0.01 = 780
+  const res = simulateDebtAmortization(
+    {
+      id: 'd_sac',
+      name: 'Imóvel SAC',
+      balance: 12000,
+      monthlyInterestRate: 1.0,
+      remainingMonths: 12,
+      monthlyPayment: 1120,
+      dueDay: 20,
+      system: 'SAC',
+      createdAt: '2026-01-01',
+    },
+    500,
+    2000
+  );
+
+  assert.equal(res.originalMonths, 12);
+  assert.equal(res.originalTotalInterest, 780);
+  assert.ok(res.newMonths < 12);
+  assert.ok(res.monthsSaved > 0);
+  assert.ok(res.interestSaved > 0);
+  assert.ok(res.newTotalInterest < res.originalTotalInterest);
+  assert.ok(res.schedule.length > 0);
+  assert.ok(res.schedule[0].acceleratedBalance < res.schedule[0].originalBalance);
+});
+
+test('buildWrappedForYear aggregates arbitrary year and buildWrapped2026 delegates to 2026', () => {
+  const state = makeEmptyState({
+    tags: [{ id: 't_casa', name: 'Moradia', color: '#E11D48', emoji: '🏠', createdAt: '2027-01-01' }],
+    entries: [
+      {
+        id: 'e1',
+        type: 'entrada',
+        title: 'Salário Março 2027',
+        amount: 6000,
+        date: '2027-03-05',
+        status: 'pago',
+        tagIds: [],
+        createdAt: '2027-03-01',
+        frequency: 'unica',
+        recurrenceMode: 'unica',
+      },
+      {
+        id: 'e2',
+        type: 'saida',
+        title: 'Aluguel 2027',
+        amount: 1800,
+        date: '2027-03-10',
+        status: 'pago',
+        tagIds: ['t_casa'],
+        createdAt: '2027-03-01',
+        frequency: 'unica',
+        recurrenceMode: 'unica',
+      },
+      {
+        id: 'e3',
+        type: 'economia',
+        title: 'Aporte Reserva 2027',
+        amount: 1200,
+        date: '2027-03-12',
+        status: 'pago',
+        tagIds: [],
+        createdAt: '2027-03-01',
+        frequency: 'unica',
+        recurrenceMode: 'unica',
+      },
+    ],
+    settings: {
+      ...makeEmptyState().settings,
+      initialBalance: 0,
+      initialBalanceDate: '2027-01-01',
+      monthlyDailyEstimate: 0,
+    },
+  });
+
+  const wrapped2027 = buildWrappedForYear(state, 2027, '2027-06-15');
+  assert.equal(wrapped2027.year, 2027);
+  assert.equal(wrapped2027.totalEntradas, 6000);
+  assert.equal(wrapped2027.totalSaidas, 1800);
+  assert.equal(wrapped2027.totalEconomizado, 1200);
+  assert.equal(wrapped2027.bestMonth.key, '2027-03');
+  assert.equal(wrapped2027.topTags.length, 1);
+  assert.equal(wrapped2027.topTags[0].name, 'Moradia');
+  assert.equal(wrapped2027.topTags[0].total, 1800);
+
+  const wrapped2026 = buildWrapped2026(state, '2026-10-15');
+  assert.equal(wrapped2026.year, 2026);
+  assert.equal(wrapped2026.totalEntradas, 0);
+});
+
 
 

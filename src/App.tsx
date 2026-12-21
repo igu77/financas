@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Moon,
+  Pencil,
   Plus,
   Scale,
   Sparkles,
@@ -22,6 +23,7 @@ import type {
   DayProjection,
   EntryType,
   ExpandedEntry,
+  FinanceEntry,
   GridColumnKey,
   MenuModule,
 } from './types/finance';
@@ -86,6 +88,8 @@ export default function App() {
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const [pendingCalcDrilldown, setPendingCalcDrilldown] = useState<CalcDrilldownKey | null>(null);
+  const [initialEditPurchaseId, setInitialEditPurchaseId] = useState<string | null>(null);
+  const handleClearInitialEditPurchase = useCallback(() => setInitialEditPurchaseId(null), []);
 
   const executeShortcutAction = useCallback(
     (payloadOrAction: NativeShortcutAction | { action: NativeShortcutAction; date?: string }) => {
@@ -319,7 +323,11 @@ export default function App() {
     if (entry.isCardGenerated) {
       setActiveTab('menu');
       setMenuModule('cartoes');
-      store.pushToast('Compras de cartão são gerenciadas na tela de Cartões.');
+      if (entry.cardPurchaseId) {
+        setInitialEditPurchaseId(entry.cardPurchaseId);
+      } else {
+        store.pushToast('Compras de cartão são gerenciadas na tela de Cartões.');
+      }
       return;
     }
     setEditingEntry(entry);
@@ -327,6 +335,32 @@ export default function App() {
     setEntryDefaultType(entry.type);
     setEntrySheetOpen(true);
   };
+
+  const handleEditSubscriptionEntry = useCallback((sub: FinanceEntry) => {
+    const expanded: ExpandedEntry = {
+      instanceId: `${sub.id}#1`,
+      sourceId: sub.id,
+      occurrenceIndex: 1,
+      totalInstallments: sub.totalInstallments,
+      type: sub.type,
+      effectiveColumn: sub.cardId ? 'cartao' : 'saidas',
+      title: sub.title,
+      amount: sub.amount,
+      date: sub.date,
+      originalDate: sub.date,
+      status: sub.status,
+      tagIds: sub.tagIds,
+      createdAt: sub.createdAt,
+      frequency: sub.frequency,
+      recurrenceMode: sub.recurrenceMode,
+      notes: sub.notes,
+      cardId: sub.cardId,
+    };
+    setEditingEntry(expanded);
+    setEntryDefaultDate(sub.date);
+    setEntryDefaultType(sub.type);
+    setEntrySheetOpen(true);
+  }, []);
 
   const subscriptionsList = useMemo(
     () => state.entries.filter((e) => e.type === 'assinatura'),
@@ -710,9 +744,14 @@ export default function App() {
                   onBack={() => setMenuModule('hub')}
                   onChangeCardMode={(mode) => store.updateSettings({ cardMode: mode })}
                   onAddCard={store.addCard}
+                  onUpdateCard={store.updateCard}
                   onDeleteCard={store.deleteCard}
                   onAddPurchase={store.addCardPurchase}
+                  onUpdatePurchase={store.updateCardPurchase}
                   onDeletePurchase={store.deleteCardPurchase}
+                  initialEditPurchaseId={initialEditPurchaseId}
+                  onClearInitialEditPurchase={handleClearInitialEditPurchase}
+                  onEditSubscription={handleEditSubscriptionEntry}
                 />
               )}
 
@@ -742,27 +781,45 @@ export default function App() {
                       ) : (
                         subscriptionsList.map((sub) => {
                           const card = state.cards.find((c) => c.id === sub.cardId);
+                          const billingDay = parseISODate(sub.date).day;
                           return (
-                            <li key={sub.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
-                              <div className="flex items-center gap-2.5">
+                            <li
+                              key={sub.id}
+                              className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--bg-subtle)]/60"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleEditSubscriptionEntry(sub)}
+                                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                              >
                                 <TypeBadge kind={card ? 'cartao' : 'saida'} size="sm" />
-                                <div>
-                                  <p className="text-sm font-semibold text-[var(--text-primary)]">{sub.title}</p>
-                                  <p className="text-[11px] text-[var(--text-secondary)]">
-                                    {getFrequencyLabel(sub.frequency, sub.recurrenceMode)} ·{' '}
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                                    {sub.title}
+                                  </p>
+                                  <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                                    {getFrequencyLabel(sub.frequency, sub.recurrenceMode)} · dia {billingDay} ·{' '}
                                     {card ? `No cartão ${card.name}` : 'Débito em conta'}
                                   </p>
                                 </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                              </button>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <span className="mr-1 text-sm font-bold tabular-nums text-[var(--text-primary)]">
                                   {formatBRL(sub.amount, state.settings.privacyMode)}
                                 </span>
                                 <button
                                   type="button"
+                                  onClick={() => handleEditSubscriptionEntry(sub)}
+                                  aria-label={`Editar assinatura ${sub.title}`}
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => store.deleteEntryThisAndFuture(sub.id, 1, sub.date)}
                                   aria-label={`Excluir assinatura ${sub.title}`}
-                                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--type-saida)]"
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--type-saida)]"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
@@ -781,6 +838,7 @@ export default function App() {
                   goals={state.goals}
                   monthlyCostOfLiving={currentMonthSummary.calculations.custoDeVida}
                   emergencyFundMonths={state.settings.emergencyFundMonths}
+                  todayStr={todayStr}
                   privacy={state.settings.privacyMode}
                   onBack={() => setMenuModule('hub')}
                   onUpdateEmergencyMonths={(months) =>
@@ -789,16 +847,20 @@ export default function App() {
                   onAddGoal={store.addGoal}
                   onUpdateGoal={store.updateGoal}
                   onDeleteGoal={store.deleteGoal}
+                  onAddEntry={store.addEntry}
                 />
               )}
 
               {menuModule === 'dividas' && (
                 <DebtsModule
                   debts={state.debts}
+                  todayStr={todayStr}
                   privacy={state.settings.privacyMode}
                   onBack={() => setMenuModule('hub')}
                   onAddDebt={store.addDebt}
+                  onUpdateDebt={store.updateDebt}
                   onDeleteDebt={store.deleteDebt}
+                  onAddEntry={store.addEntry}
                 />
               )}
 
@@ -806,6 +868,8 @@ export default function App() {
                 <WhatIfModule
                   realState={store.realState}
                   scenarios={state.scenarios}
+                  cards={state.cards}
+                  tags={state.tags}
                   todayStr={todayStr}
                   privacy={state.settings.privacyMode}
                   onBack={() => setMenuModule('hub')}

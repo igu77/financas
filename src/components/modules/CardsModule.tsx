@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowLeft, CreditCard as CardIcon, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, CreditCard as CardIcon, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type {
   CardMode,
   CardPurchase,
@@ -23,9 +23,22 @@ interface CardsModuleProps {
   onBack: () => void;
   onChangeCardMode: (mode: CardMode) => void;
   onAddCard: (card: Omit<CreditCard, 'id'>) => void;
+  onUpdateCard: (id: string, patch: Partial<CreditCard>) => void;
   onDeleteCard: (id: string) => void;
   onAddPurchase: (p: Omit<CardPurchase, 'id' | 'createdAt'>) => void;
+  onUpdatePurchase: (
+    id: string,
+    patch: Partial<
+      Pick<
+        CardPurchase,
+        'cardId' | 'title' | 'totalAmount' | 'installments' | 'purchaseDate' | 'tagIds' | 'notes'
+      >
+    >
+  ) => void;
   onDeletePurchase: (id: string) => void;
+  initialEditPurchaseId?: string | null;
+  onClearInitialEditPurchase?: () => void;
+  onEditSubscription?: (entry: FinanceEntry) => void;
 }
 
 const CARD_COLORS = ['#7C3AED', '#F97316', '#0EA5E9', '#10B981', '#EC4899', '#1E2022'];
@@ -42,62 +55,151 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
   onBack,
   onChangeCardMode,
   onAddCard,
+  onUpdateCard,
   onDeleteCard,
   onAddPurchase,
+  onUpdatePurchase,
   onDeletePurchase,
+  initialEditPurchaseId,
+  onClearInitialEditPurchase,
+  onEditSubscription,
 }) => {
   const [showCardModal, setShowCardModal] = useState(false);
+  const [editingCard, setEditingCard] = useState<CreditCard | null>(null);
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState<CardPurchase | null>(null);
 
-  // New card form
+  // Card form
   const [cardName, setCardName] = useState('');
   const [closingDay, setClosingDay] = useState('25');
   const [dueDay, setDueDay] = useState('5');
   const [limitStr, setLimitStr] = useState('5.000,00');
   const [cardColor, setCardColor] = useState(CARD_COLORS[0]);
+  const [cardActive, setCardActive] = useState(true);
 
-  // New purchase form
+  // Purchase form
   const [pCardId, setPCardId] = useState(cards[0]?.id ?? '');
   const [pTitle, setPTitle] = useState('');
   const [pAmountStr, setPAmountStr] = useState('');
   const [pInstallments, setPInstallments] = useState('1');
   const [pDate, setPDate] = useState(todayStr);
   const [pTagId, setPTagId] = useState('');
+  const [pNotes, setPNotes] = useState('');
 
   const subscriptions = entries.filter((e) => e.type === 'assinatura' && e.cardId);
+
+  const openNewCardModal = () => {
+    setEditingCard(null);
+    setCardName('');
+    setClosingDay('25');
+    setDueDay('5');
+    setLimitStr('5.000,00');
+    setCardColor(CARD_COLORS[0]);
+    setCardActive(true);
+    setShowCardModal(true);
+  };
+
+  const openEditCardModal = (card: CreditCard) => {
+    setEditingCard(card);
+    setCardName(card.name);
+    setClosingDay(String(card.closingDay));
+    setDueDay(String(card.dueDay));
+    setLimitStr(maskCurrencyInput(Math.round(card.limit * 100).toString()));
+    setCardColor(card.color || CARD_COLORS[0]);
+    setCardActive(card.active);
+    setShowCardModal(true);
+  };
+
+  const closeCardModal = () => {
+    setShowCardModal(false);
+    setEditingCard(null);
+  };
+
+  const openNewPurchaseModal = () => {
+    setEditingPurchase(null);
+    setPCardId(cards[0]?.id ?? '');
+    setPTitle('');
+    setPAmountStr('');
+    setPInstallments('1');
+    setPDate(todayStr);
+    setPTagId('');
+    setPNotes('');
+    setShowPurchaseModal(true);
+  };
+
+  const openEditPurchaseModal = (p: CardPurchase) => {
+    setEditingPurchase(p);
+    setPCardId(p.cardId);
+    setPTitle(p.title);
+    setPAmountStr(maskCurrencyInput(Math.round(p.totalAmount * 100).toString()));
+    setPInstallments(String(p.installments));
+    setPDate(p.purchaseDate);
+    setPTagId(p.tagIds[0] ?? '');
+    setPNotes(p.notes ?? '');
+    setShowPurchaseModal(true);
+  };
+
+  const closePurchaseModal = () => {
+    setShowPurchaseModal(false);
+    setEditingPurchase(null);
+  };
+
+  useEffect(() => {
+    if (!initialEditPurchaseId) return;
+    const found = purchases.find((p) => p.id === initialEditPurchaseId);
+    if (found) {
+      openEditPurchaseModal(found);
+    }
+    onClearInitialEditPurchase?.();
+  }, [initialEditPurchaseId, purchases, onClearInitialEditPurchase]);
 
   const handleSaveCard = (e: React.FormEvent) => {
     e.preventDefault();
     if (!cardName.trim()) return;
-    onAddCard({
+    const payload: Omit<CreditCard, 'id'> = {
       name: cardName.trim(),
       color: cardColor,
       closingDay: Math.max(1, Math.min(28, Number(closingDay) || 25)),
       dueDay: Math.max(1, Math.min(28, Number(dueDay) || 5)),
       limit: Math.max(100, parseBRLInput(limitStr)),
-      active: true,
-    });
+      active: cardActive,
+    };
+    if (editingCard) {
+      onUpdateCard(editingCard.id, payload);
+    } else {
+      onAddCard(payload);
+    }
     setCardName('');
-    setShowCardModal(false);
+    closeCardModal();
   };
 
   const handleSavePurchase = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseBRLInput(pAmountStr);
     if (!pTitle.trim() || amount <= 0 || !pCardId) return;
-    onAddPurchase({
+    const payload = {
       cardId: pCardId,
       title: pTitle.trim(),
       totalAmount: amount,
       installments: Math.max(1, Math.min(48, Number(pInstallments) || 1)),
       purchaseDate: pDate,
       tagIds: pTagId ? [pTagId] : [],
-    });
+      notes: pNotes.trim() || undefined,
+    };
+    if (editingPurchase) {
+      onUpdatePurchase(editingPurchase.id, payload);
+    } else {
+      onAddPurchase(payload);
+    }
     setPTitle('');
     setPAmountStr('');
     setPInstallments('1');
-    setShowPurchaseModal(false);
+    setPNotes('');
+    closePurchaseModal();
   };
+
+  const previewAmount = parseBRLInput(pAmountStr);
+  const previewInstallments = Math.max(1, Math.min(48, Number(pInstallments) || 1));
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 pt-4 pb-28 md:px-6 md:pb-12">
@@ -114,7 +216,7 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowCardModal(true)}
+            onClick={openNewCardModal}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -123,10 +225,7 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
           {cards.length > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setPCardId(cards[0].id);
-                setShowPurchaseModal(true);
-              }}
+              onClick={openNewPurchaseModal}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--accent-cta)] px-3 text-xs font-semibold text-[var(--text-inverse)] hover:opacity-90"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -186,7 +285,7 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
           </p>
           <button
             type="button"
-            onClick={() => setShowCardModal(true)}
+            onClick={openNewCardModal}
             className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--accent-cta)] px-4 text-xs font-semibold text-[var(--text-inverse)]"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -203,31 +302,50 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
           return (
             <div
               key={card.id}
-              className="flex flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
+              className={`flex flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 ${
+                card.active ? '' : 'opacity-70'
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <span
-                    className="flex h-10 w-10 items-center justify-center rounded-xl text-white"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
                     style={{ backgroundColor: card.color }}
                   >
                     <CardIcon className="h-5 w-5" />
                   </span>
-                  <div>
-                    <h2 className="text-[15px] font-bold text-[var(--text-primary)]">{card.name}</h2>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h2 className="truncate text-[15px] font-bold text-[var(--text-primary)]">{card.name}</h2>
+                      {!card.active && (
+                        <span className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                          Inativo
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-[var(--text-secondary)]">
                       Fecha dia {card.closingDay} · Vence dia {card.dueDay}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onDeleteCard(card.id)}
-                  aria-label={`Remover cartão ${card.name}`}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--type-saida)]"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => openEditCardModal(card)}
+                    aria-label={`Editar cartão ${card.name}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCard(card.id)}
+                    aria-label={`Remover cartão ${card.name}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--status-danger-bg)] hover:text-[var(--type-saida)]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-end justify-between border-t border-[var(--border-hairline)] pt-3">
@@ -277,8 +395,15 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
               const card = cards.find((c) => c.id === p.cardId);
               const perInstallment = p.totalAmount / Math.max(1, p.installments);
               return (
-                <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
+                <li
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[var(--bg-subtle)]/60"
+                >
+                  <button
+                    type="button"
+                    onClick={() => openEditPurchaseModal(p)}
+                    className="min-w-0 flex-1 text-left"
+                  >
                     <p className="truncate text-sm font-semibold text-[var(--text-primary)]">{p.title}</p>
                     <p className="text-[11px] text-[var(--text-secondary)]">
                       {card?.name ?? 'Cartão'} · {formatDateBR(p.purchaseDate)} ·{' '}
@@ -286,11 +411,22 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
                         ? `${p.installments}x de ${formatBRL(perInstallment, privacy)}`
                         : 'à vista'}
                     </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                    {p.notes && (
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">{p.notes}</p>
+                    )}
+                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="mr-1 text-sm font-bold tabular-nums text-[var(--text-primary)]">
                       {formatBRL(p.totalAmount, privacy)}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => openEditPurchaseModal(p)}
+                      aria-label={`Editar compra ${p.title}`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => onDeletePurchase(p.id)}
@@ -319,16 +455,44 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
             {subscriptions.map((sub) => {
               const card = cards.find((c) => c.id === sub.cardId);
               return (
-                <li key={sub.id} className="flex items-center justify-between px-4 py-3 text-sm">
-                  <div>
-                    <p className="font-semibold text-[var(--text-primary)]">{sub.title}</p>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
-                      {card?.name ?? 'Cartão'} · {sub.frequency}
-                    </p>
+                <li
+                  key={sub.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-[var(--bg-subtle)]/60"
+                >
+                  {onEditSubscription ? (
+                    <button
+                      type="button"
+                      onClick={() => onEditSubscription(sub)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate font-semibold text-[var(--text-primary)]">{sub.title}</p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        {card?.name ?? 'Cartão'} · {sub.frequency}
+                      </p>
+                    </button>
+                  ) : (
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-[var(--text-primary)]">{sub.title}</p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        {card?.name ?? 'Cartão'} · {sub.frequency}
+                      </p>
+                    </div>
+                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+                      {formatBRL(sub.amount, privacy)}
+                    </span>
+                    {onEditSubscription && (
+                      <button
+                        type="button"
+                        onClick={() => onEditSubscription(sub)}
+                        aria-label={`Editar assinatura ${sub.title}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
-                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-                    {formatBRL(sub.amount, privacy)}
-                  </span>
                 </li>
               );
             })}
@@ -336,14 +500,21 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
         </section>
       )}
 
-      {/* Modal: New Card */}
+      {/* Modal: New / Edit Card */}
       {showCardModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 md:items-center md:p-4">
-          <div className="absolute inset-0" onClick={() => setShowCardModal(false)} aria-hidden="true" />
-          <div role="dialog" aria-modal="true" aria-label="Novo cartão" className="animate-sheet-up relative z-10 w-full max-w-sm rounded-t-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xl md:rounded-2xl">
+          <div className="absolute inset-0" onClick={closeCardModal} aria-hidden="true" />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingCard ? 'Editar cartão' : 'Novo cartão de crédito'}
+            className="animate-sheet-up relative z-10 w-full max-w-sm rounded-t-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xl md:rounded-2xl"
+          >
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-[var(--text-primary)]">Novo cartão de crédito</h3>
-              <button type="button" onClick={() => setShowCardModal(false)} aria-label="Fechar" className="p-1 text-[var(--text-secondary)]">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">
+                {editingCard ? 'Editar cartão' : 'Novo cartão de crédito'}
+              </h3>
+              <button type="button" onClick={closeCardModal} aria-label="Fechar" className="p-1 text-[var(--text-secondary)]">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -371,22 +542,38 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
                   <button key={c} type="button" onClick={() => setCardColor(c)} aria-label={`Cor ${c}`} className={`h-8 w-8 rounded-full border-2 ${cardColor === c ? 'border-[var(--text-primary)] scale-110' : 'border-transparent'}`} style={{ backgroundColor: c }} />
                 ))}
               </div>
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2.5 text-xs font-medium text-[var(--text-primary)]">
+                <span>Cartão ativo</span>
+                <input
+                  type="checkbox"
+                  checked={cardActive}
+                  onChange={(e) => setCardActive(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--accent-primary)]"
+                />
+              </label>
               <button type="submit" className="mt-1 min-h-[44px] rounded-xl bg-[var(--accent-cta)] text-sm font-semibold text-[var(--text-inverse)]">
-                Salvar cartão
+                {editingCard ? 'Salvar alterações' : 'Salvar cartão'}
               </button>
             </form>
           </div>
         </div>
       )}
 
-      {/* Modal: New Card Purchase */}
+      {/* Modal: New / Edit Card Purchase */}
       {showPurchaseModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 md:items-center md:p-4">
-          <div className="absolute inset-0" onClick={() => setShowPurchaseModal(false)} aria-hidden="true" />
-          <div role="dialog" aria-modal="true" aria-label="Nova compra no cartão" className="animate-sheet-up relative z-10 w-full max-w-sm rounded-t-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xl md:rounded-2xl">
+          <div className="absolute inset-0" onClick={closePurchaseModal} aria-hidden="true" />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingPurchase ? 'Editar compra no cartão' : 'Nova compra no cartão'}
+            className="animate-sheet-up relative z-10 w-full max-w-sm rounded-t-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-xl md:rounded-2xl"
+          >
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-[var(--text-primary)]">Nova compra no cartão</h3>
-              <button type="button" onClick={() => setShowPurchaseModal(false)} aria-label="Fechar" className="p-1 text-[var(--text-secondary)]">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">
+                {editingPurchase ? 'Editar compra no cartão' : 'Nova compra no cartão'}
+              </h3>
+              <button type="button" onClick={closePurchaseModal} aria-label="Fechar" className="p-1 text-[var(--text-secondary)]">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -411,6 +598,11 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
                   <input type="number" min={1} max={48} value={pInstallments} onChange={(e) => setPInstallments(e.target.value)} className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--text-primary)]" />
                 </label>
               </div>
+              {previewInstallments > 1 && previewAmount > 0 && (
+                <p className="rounded-lg bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-medium tabular-nums text-[var(--text-secondary)]">
+                  Prévia: <strong className="text-[var(--text-primary)]">{previewInstallments}x de {formatBRL(previewAmount / previewInstallments, false)}</strong>
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="text-xs text-[var(--text-secondary)]">
                   Data da compra
@@ -424,8 +616,18 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
                   </select>
                 </label>
               </div>
+              <label className="text-xs text-[var(--text-secondary)]">
+                Observações (opcional)
+                <input
+                  type="text"
+                  value={pNotes}
+                  onChange={(e) => setPNotes(e.target.value)}
+                  placeholder="Loja, comprovante ou detalhe..."
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)]"
+                />
+              </label>
               <button type="submit" className="mt-1 min-h-[44px] rounded-xl bg-[var(--accent-cta)] text-sm font-semibold text-[var(--text-inverse)]">
-                Lançar compra
+                {editingPurchase ? 'Salvar alterações' : 'Lançar compra'}
               </button>
             </form>
           </div>

@@ -460,8 +460,8 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
               </div>
             </div>
 
-            {/* Credit card picker (for card purchase or subscription) */}
-            {(type === 'cartao' || type === 'assinatura') && cards.length > 0 && !editingEntry && (
+            {/* Credit card picker (for card purchase or subscription, including subscription edit) */}
+            {(type === 'assinatura' || (type === 'cartao' && !editingEntry)) && cards.length > 0 && (
               <div>
                 <label htmlFor="entry-card" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
                   {type === 'assinatura'
@@ -485,6 +485,33 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                     </option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {/* Periodicity selector when editing a subscription */}
+            {editingEntry && type === 'assinatura' && (
+              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+                <label htmlFor="entry-edit-freq" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                  Periodicidade da assinatura
+                </label>
+                <select
+                  id="entry-edit-freq"
+                  value={frequency === 'unica' ? 'mensal' : frequency}
+                  onChange={(e) => {
+                    setFrequency(e.target.value as RecurrenceFrequency);
+                    if (recurrenceMode === 'unica') setRecurrenceMode('continua');
+                  }}
+                  className="min-h-[40px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                >
+                  {FREQ_OPTIONS.filter((f) => f.value !== 'unica').map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                  Alterações de periodicidade ou cartão aplicam-se ao escolher “Este e os próximos”.
+                </p>
               </div>
             )}
 

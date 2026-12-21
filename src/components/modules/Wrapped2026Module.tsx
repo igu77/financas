@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -16,8 +16,8 @@ import {
   YAxis,
 } from 'recharts';
 import type { FinanceState } from '../../types/finance';
-import { formatBRL, formatPercent } from '../../utils/format';
-import { buildWrapped2026 } from '../../utils/engine';
+import { formatBRL, formatPercent, parseISODate } from '../../utils/format';
+import { buildWrappedForYear } from '../../utils/engine';
 import { downloadWrappedCardPNG } from '../../utils/export';
 
 interface Wrapped2026ModuleProps {
@@ -31,15 +31,39 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
   todayStr,
   onBack,
 }) => {
+  const currentYear = parseISODate(todayStr).year;
+  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [slide, setSlide] = useState(0);
   const [hideValues, setHideValues] = useState(state.settings.privacyMode);
 
-  const data = useMemo(() => buildWrapped2026(state, todayStr), [state, todayStr]);
+  useEffect(() => {
+    setHideValues(state.settings.privacyMode);
+  }, [state.settings.privacyMode]);
+
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<number>([currentYear - 1, currentYear, currentYear + 1, selectedYear]);
+    for (const e of state.entries) {
+      const y = parseISODate(e.date).year;
+      if (Number.isFinite(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+    }
+    for (const p of state.cardPurchases) {
+      const y = parseISODate(p.purchaseDate).year;
+      if (Number.isFinite(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+    }
+    return Array.from(yearSet).sort((a, b) => a - b);
+  }, [state.entries, state.cardPurchases, currentYear, selectedYear]);
+
+  const data = useMemo(
+    () => buildWrappedForYear(state, selectedYear, todayStr),
+    [state, selectedYear, todayStr]
+  );
+
+  const shortYear = String(selectedYear).slice(2);
 
   const slides = [
     {
       kicker: '1 de 5 · Visão do ano',
-      title: 'Seu 2026 em números',
+      title: `Seu ${selectedYear} em números`,
       render: () => (
         <div className="flex flex-col gap-4">
           <div className="rounded-2xl bg-white/10 p-5">
@@ -74,19 +98,19 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
     },
     {
       kicker: '2 de 5 · Performance',
-      title: 'Seu melhor mês foi ' + data.bestMonth.label + '/26',
+      title: `Seu melhor mês foi ${data.bestMonth.label}/${shortYear}`,
       render: () => (
         <div className="flex flex-col gap-4">
-          <div className="rounded-2xl bg-[#8FF7BD]/15 p-5 border border-[#8FF7BD]/30">
+          <div className="rounded-2xl border border-[#8FF7BD]/30 bg-[#8FF7BD]/15 p-5">
             <span className="text-xs text-[#8FF7BD]">Melhor Performance</span>
             <p className="mt-1 text-4xl font-extrabold tabular-nums text-white">
-              {hideValues ? `${data.bestMonth.label}/2026` : formatBRL(data.bestMonth.performance)}
+              {hideValues ? `${data.bestMonth.label}/${selectedYear}` : formatBRL(data.bestMonth.performance)}
             </p>
           </div>
           <div className="rounded-2xl bg-white/10 p-5">
             <span className="text-xs text-white/70">Mês mais apertado</span>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[#F6C4C6]">
-              {data.worstMonth.label}/26 · {hideValues ? 'Equilíbrio em ajuste' : formatBRL(data.worstMonth.performance)}
+              {data.worstMonth.label}/{shortYear} · {hideValues ? 'Equilíbrio em ajuste' : formatBRL(data.worstMonth.performance)}
             </p>
           </div>
         </div>
@@ -98,7 +122,7 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
       render: () => (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-2xl bg-white/10 p-5">
-            <span className="text-xs text-[#8FF7BD]">Total economizado em 2026</span>
+            <span className="text-xs text-[#8FF7BD]">Total economizado em {selectedYear}</span>
             <p className="mt-1 text-3xl font-extrabold tabular-nums text-white">
               {hideValues ? formatPercent(data.savingsRate) + ' da renda' : formatBRL(data.totalEconomizado)}
             </p>
@@ -112,13 +136,13 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
           <div className="rounded-xl bg-white/10 p-4">
             <span className="text-[11px] text-white/70">Maior fatura de cartão</span>
             <p className="mt-1 text-lg font-bold tabular-nums text-white">
-              {data.highestInvoice.label}/26 · {hideValues ? 'Oculto' : formatBRL(data.highestInvoice.value)}
+              {data.highestInvoice.label}/{shortYear} · {hideValues ? 'Oculto' : formatBRL(data.highestInvoice.value)}
             </p>
           </div>
           <div className="rounded-xl bg-white/10 p-4">
             <span className="text-[11px] text-white/70">Menor fatura de cartão</span>
             <p className="mt-1 text-lg font-bold tabular-nums text-white">
-              {data.lowestInvoice.label}/26 · {hideValues ? 'Oculto' : formatBRL(data.lowestInvoice.value)}
+              {data.lowestInvoice.label}/{shortYear} · {hideValues ? 'Oculto' : formatBRL(data.lowestInvoice.value)}
             </p>
           </div>
         </div>
@@ -131,13 +155,13 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
         <div className="flex flex-col gap-2.5">
           {data.topTags.length === 0 ? (
             <div className="rounded-xl bg-white/10 px-4 py-8 text-center text-sm text-white/75">
-              Nenhuma tag com lançamentos registrados em 2026.
+              Nenhuma tag com lançamentos registrados em {selectedYear}.
             </div>
           ) : (
             data.topTags.map((t, i) => (
               <div key={t.id} className="flex items-center justify-between rounded-xl bg-white/10 px-4 py-3">
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-bold text-orange-300 tabular-nums">#{i + 1}</span>
+                  <span className="text-sm font-bold tabular-nums text-orange-300">#{i + 1}</span>
                   <span className="text-base font-semibold text-white">
                     {t.emoji} {t.name}
                   </span>
@@ -158,7 +182,7 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
     },
     {
       kicker: '5 de 5 · Jan a Dez',
-      title: 'Evolução mensal de 2026',
+      title: `Evolução mensal de ${selectedYear}`,
       render: () => (
         <div className="h-[240px] w-full rounded-2xl bg-white/5 p-3">
           <ResponsiveContainer width="100%" height="100%">
@@ -187,6 +211,38 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
           <ArrowLeft className="h-4 w-4" />
           menu
         </button>
+
+        {/* Multi-year selector */}
+        <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-0.5">
+          <button
+            type="button"
+            onClick={() => setSelectedYear((y) => Math.max(2000, y - 1))}
+            aria-label="Ano anterior da retrospectiva"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <select
+            aria-label="Ano da retrospectiva"
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(Number(e.target.value))}
+            className="h-8 bg-transparent px-1.5 text-xs font-bold tabular-nums text-[var(--text-primary)] outline-none"
+          >
+            {availableYears.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setSelectedYear((y) => Math.min(2100, y + 1))}
+            aria-label="Próximo ano da retrospectiva"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
 
         <div className="flex items-center gap-2">
           <button
@@ -241,7 +297,7 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
             <ChevronLeft className="h-4 w-4" />
             Anterior
           </button>
-          <span className="text-xs text-white/60 tabular-nums">
+          <span className="text-xs tabular-nums text-white/60">
             {slide + 1} / {slides.length}
           </span>
           <button

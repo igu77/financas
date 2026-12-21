@@ -68,7 +68,7 @@ export const MenuView: React.FC<MenuViewProps> = ({
     },
     {
       id: 'retrospectiva',
-      title: 'Retrospectiva 2026',
+      title: 'Retrospectiva anual',
       subtitle: 'Cards compartilháveis com modo privacidade',
       icon: <Sparkles className="h-5 w-5 text-[var(--type-diario)]" />,
     },

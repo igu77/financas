@@ -3,7 +3,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { MonthSummary } from '../types/finance';
 import { formatBRL, formatDateBR, formatMonthFull } from './format';
-import type { Wrapped2026Data } from './engine';
+import type { WrappedYearData } from './engine';
 import {
   isNativePlatform,
   saveNativeFile,
@@ -195,11 +195,13 @@ export async function exportMonthsToPDF(
   return { saved: true, cancelled: false, fileName: filename };
 }
 
-/** Generate a shareable PNG image of Retrospectiva 2026 via HTML Canvas */
+/** Generate a shareable PNG image of annual Retrospectiva via HTML Canvas */
 export async function downloadWrappedCardPNG(
-  data: Wrapped2026Data,
+  data: WrappedYearData,
   privacy: boolean
 ): Promise<NativeSaveFileResult> {
+  const year = data.year;
+  const shortYear = String(year).slice(2);
   const width = 1080;
   const height = 1350;
   const canvas = document.createElement('canvas');
@@ -226,7 +228,7 @@ export async function downloadWrappedCardPNG(
 
   ctx.fillStyle = '#FF9F7A';
   ctx.font = '600 30px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('Retrospectiva 2026', 80, 222);
+  ctx.fillText(`Retrospectiva ${year}`, 80, 222);
 
   // Main highlight card
   ctx.fillStyle = 'rgba(255,255,255,0.08)';
@@ -246,7 +248,7 @@ export async function downloadWrappedCardPNG(
   const metrics = [
     {
       label: 'Melhor mês',
-      value: `${data.bestMonth.label}/26`,
+      value: `${data.bestMonth.label}/${shortYear}`,
       sub: privacy ? 'Performance positiva' : formatBRL(data.bestMonth.performance),
     },
     {
@@ -293,7 +295,7 @@ export async function downloadWrappedCardPNG(
   // Top Tags
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('Principais tags de 2026', 80, 1040);
+  ctx.fillText(`Principais tags de ${year}`, 80, 1040);
 
   data.topTags.slice(0, 4).forEach((t, idx) => {
     const y = 1105 + idx * 52;
@@ -315,7 +317,7 @@ export async function downloadWrappedCardPNG(
   ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('Gerado no app Horizonte de Saldos', 80, 1300);
 
-  const fileName = 'retrospectiva-2026-horizonte.png';
+  const fileName = `retrospectiva-${year}-horizonte.png`;
   if (isNativePlatform()) {
     const dataUrl = canvas.toDataURL('image/png');
     return saveNativeFile({
