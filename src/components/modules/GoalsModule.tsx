@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, Minus, Pencil, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import type { FinanceEntry, GoalItem } from '../../types/finance';
 import { formatBRL, formatDateBR, maskCurrencyInput, parseBRLInput } from '../../utils/format';
+import { AppSelect } from '../AppSelect';
 
 const GOAL_COLORS = ['#2563EB', '#10B981', '#F97316', '#7C3AED', '#EC4899', '#0EA5E9'];
 
@@ -212,19 +213,28 @@ export const GoalsModule: React.FC<GoalsModuleProps> = ({
           </p>
         </div>
 
-        <label className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-          <span>Reserva ideal:</span>
-          <select
-            value={emergencyFundMonths}
-            onChange={(e) => onUpdateEmergencyMonths(Number(e.target.value))}
-            className="bg-transparent font-bold text-[var(--text-primary)] outline-none"
-          >
-            {[3, 6, 9, 12].map((m) => (
-              <option key={m} value={m}>{m} meses</option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
+          <label htmlFor="emergency-fund-months">Reserva ideal:</label>
+          <div className="w-[116px]">
+            <AppSelect
+              id="emergency-fund-months"
+              value={String(emergencyFundMonths)}
+              onChange={(val) => onUpdateEmergencyMonths(Number(val))}
+              compact
+              title="Meses de reserva ideal"
+              ariaLabel="Meses de reserva ideal"
+              options={[3, 6, 9, 12].map((m) => ({
+                value: String(m),
+                label: `${m} meses`,
+                description:
+                  monthlyCostOfLiving > 0
+                    ? `${m} × custo de vida · ${formatBRL(monthlyCostOfLiving * m, privacy)}`
+                    : `${m} × custo de vida`,
+              }))}
+            />
+          </div>
           <span>de custo de vida</span>
-        </label>
+        </div>
       </div>
 
       {goals.length === 0 ? (

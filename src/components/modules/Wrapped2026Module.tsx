@@ -19,6 +19,7 @@ import type { FinanceState } from '../../types/finance';
 import { formatBRL, formatPercent, parseISODate } from '../../utils/format';
 import { buildWrappedForYear } from '../../utils/engine';
 import { downloadWrappedCardPNG } from '../../utils/export';
+import { AppSelect } from '../AppSelect';
 
 interface Wrapped2026ModuleProps {
   state: FinanceState;
@@ -222,18 +223,21 @@ export const Wrapped2026Module: React.FC<Wrapped2026ModuleProps> = ({
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <select
-            aria-label="Ano da retrospectiva"
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="h-8 bg-transparent px-1.5 text-xs font-bold tabular-nums text-[var(--text-primary)] outline-none"
-          >
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <div className="w-[84px]">
+            <AppSelect
+              value={String(selectedYear)}
+              onChange={(val) => setSelectedYear(Number(val))}
+              compact
+              title="Ano da retrospectiva"
+              ariaLabel="Ano da retrospectiva"
+              className="min-h-[32px] border-0 bg-transparent px-1.5 py-1 font-bold tabular-nums hover:border-transparent focus-visible:ring-1"
+              options={availableYears.map((y) => ({
+                value: String(y),
+                label: String(y),
+                description: y === currentYear ? 'Ano atual' : undefined,
+              }))}
+            />
+          </div>
           <button
             type="button"
             onClick={() => setSelectedYear((y) => Math.min(2100, y + 1))}

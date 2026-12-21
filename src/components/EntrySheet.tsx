@@ -15,6 +15,7 @@ import {
   parseBRLInput,
 } from '../utils/format';
 import { entryTypeToBadgeKind, TagChevronSwatch, TypeBadge } from './TypeBadge';
+import { AppSelect, type AppSelectOption } from './AppSelect';
 
 const TYPE_OPTIONS: Array<{ type: EntryType; label: string }> = [
   { type: 'diario', label: 'Diário' },
@@ -150,6 +151,33 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
     Boolean(editingEntry) &&
     editingEntry!.recurrenceMode !== 'unica' &&
     !editingEntry!.isCardGenerated;
+
+  const cardOptions: AppSelectOption[] = [
+    type === 'assinatura'
+      ? {
+          value: '',
+          label: 'Débito direto na conta',
+          description: 'Saída fixa no fluxo de caixa',
+        }
+      : {
+          value: '',
+          label: 'Fatura avulsa',
+          description: 'Modo simplificado',
+        },
+    ...cards.map((c) => ({
+      value: c.id,
+      label: c.name,
+      description: `Fecha dia ${c.closingDay} · Vence dia ${c.dueDay}`,
+      dotColor: c.color,
+    })),
+  ];
+
+  const periodicityOptions: AppSelectOption[] = FREQ_OPTIONS.filter(
+    (f) => f.value !== 'unica'
+  ).map((f) => ({
+    value: f.value,
+    label: f.label,
+  }));
 
   const handleToggleTag = (tid: string) => {
     setSelectedTagIds((prev) =>
@@ -468,23 +496,14 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                     ? 'Cobrar em qual cartão? (opcional — sem dupla contagem)'
                     : 'Cartão de crédito'}
                 </label>
-                <select
+                <AppSelect
                   id="entry-card"
                   value={cardId}
-                  onChange={(e) => setCardId(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                >
-                  <option value="">
-                    {type === 'assinatura'
-                      ? 'Débito direto na conta (saída fixa)'
-                      : 'Lançar como fatura avulsa (modo simplificado)'}
-                  </option>
-                  {cards.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} (fecha dia {c.closingDay}, vence dia {c.dueDay})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCardId}
+                  options={cardOptions}
+                  title={type === 'assinatura' ? 'Forma de cobrança' : 'Cartão de crédito'}
+                  ariaLabel={type === 'assinatura' ? 'Forma de cobrança' : 'Cartão de crédito'}
+                />
               </div>
             )}
 
@@ -494,21 +513,18 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                 <label htmlFor="entry-edit-freq" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
                   Periodicidade da assinatura
                 </label>
-                <select
+                <AppSelect
                   id="entry-edit-freq"
                   value={frequency === 'unica' ? 'mensal' : frequency}
-                  onChange={(e) => {
-                    setFrequency(e.target.value as RecurrenceFrequency);
+                  onChange={(val) => {
+                    setFrequency(val as RecurrenceFrequency);
                     if (recurrenceMode === 'unica') setRecurrenceMode('continua');
                   }}
-                  className="min-h-[40px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                >
-                  {FREQ_OPTIONS.filter((f) => f.value !== 'unica').map((f) => (
-                    <option key={f.value} value={f.value}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
+                  options={periodicityOptions}
+                  title="Periodicidade"
+                  ariaLabel="Periodicidade da assinatura"
+                  compact
+                />
                 <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
                   Alterações de periodicidade ou cartão aplicam-se ao escolher “Este e os próximos”.
                 </p>
@@ -575,18 +591,15 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                         <label htmlFor="entry-freq" className="mb-1 block text-[11px] text-[var(--text-secondary)]">
                           Periodicidade
                         </label>
-                        <select
+                        <AppSelect
                           id="entry-freq"
-                          value={frequency}
-                          onChange={(e) => setFrequency(e.target.value as RecurrenceFrequency)}
-                          className="min-h-[38px] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)]"
-                        >
-                          {FREQ_OPTIONS.filter((f) => f.value !== 'unica').map((f) => (
-                            <option key={f.value} value={f.value}>
-                              {f.label}
-                            </option>
-                          ))}
-                        </select>
+                          value={frequency === 'unica' ? 'mensal' : frequency}
+                          onChange={(val) => setFrequency(val as RecurrenceFrequency)}
+                          options={periodicityOptions}
+                          title="Periodicidade"
+                          ariaLabel="Periodicidade"
+                          compact
+                        />
                       </div>
                     )}
 

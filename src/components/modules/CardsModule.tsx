@@ -10,6 +10,7 @@ import type {
 } from '../../types/finance';
 import { formatBRL, formatDateBR, maskCurrencyInput, parseBRLInput } from '../../utils/format';
 import { computeCardUsedLimit } from '../../utils/engine';
+import { AppSelect } from '../AppSelect';
 
 interface CardsModuleProps {
   cards: CreditCard[];
@@ -578,12 +579,24 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
               </button>
             </div>
             <form onSubmit={handleSavePurchase} className="flex flex-col gap-3">
-              <label className="text-xs text-[var(--text-secondary)]">
-                Cartão
-                <select value={pCardId} onChange={(e) => setPCardId(e.target.value)} className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]">
-                  {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
+              <div>
+                <label htmlFor="purchase-card" className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  Cartão
+                </label>
+                <AppSelect
+                  id="purchase-card"
+                  value={pCardId}
+                  onChange={setPCardId}
+                  title="Cartão de crédito"
+                  ariaLabel="Cartão de crédito"
+                  options={cards.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                    description: `Fecha dia ${c.closingDay} · Vence dia ${c.dueDay}`,
+                    dotColor: c.color,
+                  }))}
+                />
+              </div>
               <label className="text-xs text-[var(--text-secondary)]">
                 Descrição
                 <input type="text" value={pTitle} onChange={(e) => setPTitle(e.target.value)} placeholder="Ex.: Celular, passagem..." className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)]" required />
@@ -608,13 +621,29 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
                   Data da compra
                   <input type="date" value={pDate} onChange={(e) => setPDate(e.target.value)} className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs tabular-nums text-[var(--text-primary)]" />
                 </label>
-                <label className="text-xs text-[var(--text-secondary)]">
-                  Tag (opcional)
-                  <select value={pTagId} onChange={(e) => setPTagId(e.target.value)} className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)]">
-                    <option value="">Sem tag</option>
-                    {tags.map((t) => <option key={t.id} value={t.id}>{t.emoji} {t.name}</option>)}
-                  </select>
-                </label>
+                <div>
+                  <label htmlFor="purchase-tag" className="mb-1 block text-xs text-[var(--text-secondary)]">
+                    Tag (opcional)
+                  </label>
+                  <AppSelect
+                    id="purchase-tag"
+                    value={pTagId}
+                    onChange={setPTagId}
+                    title="Tag da compra"
+                    ariaLabel="Tag da compra"
+                    compact
+                    className="min-h-[42px]"
+                    options={[
+                      { value: '', label: 'Sem tag' },
+                      ...tags.map((t) => ({
+                        value: t.id,
+                        label: t.name,
+                        emoji: t.emoji,
+                        dotColor: t.color,
+                      })),
+                    ]}
+                  />
+                </div>
               </div>
               <label className="text-xs text-[var(--text-secondary)]">
                 Observações (opcional)

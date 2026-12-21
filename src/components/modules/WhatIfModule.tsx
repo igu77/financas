@@ -30,6 +30,7 @@ import {
 } from '../../utils/format';
 import { computeMonthRange, tierLabel } from '../../utils/engine';
 import { getTierCellStyle } from '../TypeBadge';
+import { AppSelect } from '../AppSelect';
 
 interface WhatIfModuleProps {
   realState: FinanceState;
@@ -302,16 +303,21 @@ export const WhatIfModule: React.FC<WhatIfModuleProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-            <select
-              aria-label="Tipo do lançamento simulado"
-              value={entryType}
-              onChange={(e) => setEntryType(e.target.value as 'saida' | 'entrada' | 'economia')}
-              className="min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] sm:col-span-2"
-            >
-              <option value="saida">Saída</option>
-              <option value="entrada">Entrada</option>
-              <option value="economia">Economia</option>
-            </select>
+            <div className="sm:col-span-2">
+              <AppSelect
+                value={entryType}
+                onChange={(val) => setEntryType(val as 'saida' | 'entrada' | 'economia')}
+                compact
+                className="min-h-[40px]"
+                title="Tipo do lançamento"
+                ariaLabel="Tipo do lançamento simulado"
+                options={[
+                  { value: 'saida', label: 'Saída', dotColor: 'var(--type-saida)' },
+                  { value: 'entrada', label: 'Entrada', dotColor: 'var(--type-entrada)' },
+                  { value: 'economia', label: 'Economia', dotColor: 'var(--type-economia)' },
+                ]}
+              />
+            </div>
             <input
               type="text"
               aria-label="Título do lançamento simulado"
@@ -329,16 +335,21 @@ export const WhatIfModule: React.FC<WhatIfModuleProps> = ({
               placeholder="R$ 0,00"
               className="min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs tabular-nums text-[var(--text-primary)] sm:col-span-2"
             />
-            <select
-              aria-label="Recorrência do lançamento simulado"
-              value={entryRecurrence}
-              onChange={(e) => setEntryRecurrence(e.target.value as RecurrenceMode)}
-              className="min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] sm:col-span-2"
-            >
-              <option value="unica">Única</option>
-              <option value="fixa">Parcelada (fixa)</option>
-              <option value="continua">Contínua (mensal)</option>
-            </select>
+            <div className="sm:col-span-2">
+              <AppSelect
+                value={entryRecurrence}
+                onChange={(val) => setEntryRecurrence(val as RecurrenceMode)}
+                compact
+                className="min-h-[40px]"
+                title="Recorrência"
+                ariaLabel="Recorrência do lançamento simulado"
+                options={[
+                  { value: 'unica', label: 'Única', description: 'Lançamento avulso em uma única data' },
+                  { value: 'fixa', label: 'Parcelada (fixa)', description: 'Repete mensalmente pelo nº de parcelas' },
+                  { value: 'continua', label: 'Contínua (mensal)', description: 'Repete todos os meses no horizonte' },
+                ]}
+              />
+            </div>
             {entryRecurrence === 'fixa' && (
               <input
                 type="number"
@@ -364,19 +375,24 @@ export const WhatIfModule: React.FC<WhatIfModuleProps> = ({
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             {tags.length > 0 ? (
-              <select
-                aria-label="Tag do lançamento simulado"
-                value={entryTagId}
-                onChange={(e) => setEntryTagId(e.target.value)}
-                className="min-h-[36px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-secondary)]"
-              >
-                <option value="">Sem tag</option>
-                {tags.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.emoji} {t.name}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-[155px]">
+                <AppSelect
+                  value={entryTagId}
+                  onChange={setEntryTagId}
+                  compact
+                  title="Tag do lançamento"
+                  ariaLabel="Tag do lançamento simulado"
+                  options={[
+                    { value: '', label: 'Sem tag' },
+                    ...tags.map((t) => ({
+                      value: t.id,
+                      label: t.name,
+                      emoji: t.emoji,
+                      dotColor: t.color,
+                    })),
+                  ]}
+                />
+              </div>
             ) : (
               <span />
             )}
@@ -435,18 +451,22 @@ export const WhatIfModule: React.FC<WhatIfModuleProps> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-              <select
-                aria-label="Cartão da compra simulada"
-                value={purchaseCardId}
-                onChange={(e) => setPurchaseCardId(e.target.value)}
-                className="min-h-[40px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] sm:col-span-3"
-              >
-                {cards.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="sm:col-span-3">
+                <AppSelect
+                  value={purchaseCardId}
+                  onChange={setPurchaseCardId}
+                  compact
+                  className="min-h-[40px]"
+                  title="Cartão de crédito"
+                  ariaLabel="Cartão da compra simulada"
+                  options={cards.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                    description: `Fecha dia ${c.closingDay} · Vence dia ${c.dueDay}`,
+                    dotColor: c.color,
+                  }))}
+                />
+              </div>
               <input
                 type="text"
                 aria-label="Descrição da compra simulada"
@@ -485,19 +505,24 @@ export const WhatIfModule: React.FC<WhatIfModuleProps> = ({
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               {tags.length > 0 ? (
-                <select
-                  aria-label="Tag da compra simulada"
-                  value={purchaseTagId}
-                  onChange={(e) => setPurchaseTagId(e.target.value)}
-                  className="min-h-[36px] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-secondary)]"
-                >
-                  <option value="">Sem tag</option>
-                  {tags.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.emoji} {t.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="min-w-[155px]">
+                  <AppSelect
+                    value={purchaseTagId}
+                    onChange={setPurchaseTagId}
+                    compact
+                    title="Tag da compra"
+                    ariaLabel="Tag da compra simulada"
+                    options={[
+                      { value: '', label: 'Sem tag' },
+                      ...tags.map((t) => ({
+                        value: t.id,
+                        label: t.name,
+                        emoji: t.emoji,
+                        dotColor: t.color,
+                      })),
+                    ]}
+                  />
+                </div>
               ) : (
                 <span />
               )}

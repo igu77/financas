@@ -8,6 +8,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Core surfaces (Light Mode — crisp reference aesthetic) */
   --bg-canvas: #ffffff;
   --bg-subtle: #f7f7f8;
@@ -65,6 +66,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --bg-canvas: #111315;
   --bg-subtle: #16181b;
   --bg-surface: #1a1d21;

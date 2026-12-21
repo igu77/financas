@@ -11,6 +11,7 @@ import type {
 import { formatBRL, formatDateBR } from '../../utils/format';
 import { exportMonthsToCSV, exportMonthsToPDF, exportMonthsToXLSX } from '../../utils/export';
 import { entryTypeToBadgeKind, TagChevronSwatch, TypeBadge } from '../TypeBadge';
+import { AppSelect } from '../AppSelect';
 
 interface SearchExportModuleProps {
   yearMonths: MonthSummary[];
@@ -125,31 +126,69 @@ export const SearchExportModule: React.FC<SearchExportModuleProps> = ({
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as EntryType | 'all')} aria-label="Filtrar por tipo" className="min-h-[40px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)]">
-            <option value="all">Todos os tipos</option>
-            <option value="entrada">Entradas</option>
-            <option value="saida">Saídas</option>
-            <option value="diario">Diários</option>
-            <option value="economia">Economias</option>
-            <option value="assinatura">Assinaturas</option>
-            <option value="cartao">Cartão</option>
-          </select>
+          <AppSelect
+            value={typeFilter}
+            onChange={(val) => setTypeFilter(val as EntryType | 'all')}
+            compact
+            title="Tipo"
+            ariaLabel="Filtrar por tipo"
+            options={[
+              { value: 'all', label: 'Todos os tipos' },
+              { value: 'entrada', label: 'Entradas', dotColor: 'var(--type-entrada)' },
+              { value: 'saida', label: 'Saídas', dotColor: 'var(--type-saida)' },
+              { value: 'diario', label: 'Diários', dotColor: 'var(--type-diario)' },
+              { value: 'economia', label: 'Economias', dotColor: 'var(--type-economia)' },
+              { value: 'assinatura', label: 'Assinaturas', dotColor: 'var(--accent-primary)' },
+              { value: 'cartao', label: 'Cartão', dotColor: 'var(--type-cartao)' },
+            ]}
+          />
 
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as EntryStatus | 'all')} aria-label="Filtrar por status" className="min-h-[40px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)]">
-            <option value="all">Todos status</option>
-            <option value="pago">Pago / Recebido</option>
-            <option value="previsto">Previsto</option>
-          </select>
+          <AppSelect
+            value={statusFilter}
+            onChange={(val) => setStatusFilter(val as EntryStatus | 'all')}
+            compact
+            title="Status"
+            ariaLabel="Filtrar por status"
+            options={[
+              { value: 'all', label: 'Todos status' },
+              { value: 'pago', label: 'Pago / Recebido', dotColor: 'var(--status-green)' },
+              { value: 'previsto', label: 'Previsto', dotColor: 'var(--status-yellow)' },
+            ]}
+          />
 
-          <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="Filtrar por tag" className="min-h-[40px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)]">
-            <option value="all">Todas as tags</option>
-            {tags.map((t) => <option key={t.id} value={t.id}>{t.emoji} {t.name}</option>)}
-          </select>
+          <AppSelect
+            value={tagFilter}
+            onChange={setTagFilter}
+            compact
+            title="Tag"
+            ariaLabel="Filtrar por tag"
+            options={[
+              { value: 'all', label: 'Todas as tags' },
+              ...tags.map((t) => ({
+                value: t.id,
+                label: t.name,
+                emoji: t.emoji,
+                dotColor: t.color,
+              })),
+            ]}
+          />
 
-          <select value={cardFilter} onChange={(e) => setCardFilter(e.target.value)} aria-label="Filtrar por cartão" className="min-h-[40px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)]">
-            <option value="all">Todos cartões</option>
-            {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <AppSelect
+            value={cardFilter}
+            onChange={setCardFilter}
+            compact
+            title="Cartão"
+            ariaLabel="Filtrar por cartão"
+            options={[
+              { value: 'all', label: 'Todos cartões' },
+              ...cards.map((c) => ({
+                value: c.id,
+                label: c.name,
+                description: `Fecha dia ${c.closingDay} · Vence dia ${c.dueDay}`,
+                dotColor: c.color,
+              })),
+            ]}
+          />
         </div>
       </section>
 
