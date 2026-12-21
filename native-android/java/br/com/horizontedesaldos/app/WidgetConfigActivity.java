@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -19,6 +20,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.RemoteViews;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -412,25 +414,88 @@ public class WidgetConfigActivity extends Activity {
         previewContainer.removeAllViews();
         try {
             RemoteViews rv;
+            int targetH;
             if (WidgetConfig.KIND_DIARIO.equals(widgetKind)) {
-                rv = DiarioWidgetProvider.buildViews(this, appWidgetId, config, data, 168f, 160f, R.layout.widget_diario_square);
+                targetH = 160;
+                rv = DiarioWidgetProvider.buildViews(this, appWidgetId, config, data, 168f, targetH, R.layout.widget_diario_square);
             } else if (WidgetConfig.KIND_ATALHOS.equals(widgetKind)) {
+                targetH = config.atalhosShowLabels ? 176 : 150;
                 int lay = config.atalhosShowLabels ? R.layout.widget_atalhos_expanded : R.layout.widget_atalhos_grid;
-                rv = AtalhosWidgetProvider.buildViews(this, appWidgetId, config, data, 290f, config.atalhosShowLabels ? 176f : 148f, lay);
+                rv = AtalhosWidgetProvider.buildViews(this, appWidgetId, config, data, 290f, targetH, lay);
             } else if (WidgetConfig.KIND_SALDOS.equals(widgetKind)) {
                 int rows = config.saldosDaysCount > 3 ? Math.min(5, config.saldosDaysCount) : 3;
+                targetH = rows > 3 ? 210 : 154;
                 int lay = rows > 3 ? R.layout.widget_saldos_tall : R.layout.widget_saldos_medium;
-                rv = SaldosWidgetProvider.buildViews(this, appWidgetId, config, data, 290f, rows > 3 ? 210f : 150f, lay, rows);
+                rv = SaldosWidgetProvider.buildViews(this, appWidgetId, config, data, 290f, targetH, lay, rows);
             } else {
-                rv = HorizonteWidgetProvider.buildViews(this, appWidgetId, config, data, 290f, 126f, R.layout.widget_horizonte_resumo);
+                targetH = 128;
+                rv = HorizonteWidgetProvider.buildViews(this, appWidgetId, config, data, 290f, targetH, R.layout.widget_horizonte_resumo);
             }
+
+            ViewGroup.LayoutParams lp = previewContainer.getLayoutParams();
+            if (lp != null) {
+                lp.width = dp(previewWidthDp());
+                lp.height = dp(targetH);
+                previewContainer.setLayoutParams(lp);
+            }
+
             View applied = rv.apply(this, previewContainer);
+            applyLiveVectorPreviewFallback(applied);
             previewContainer.addView(applied, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             ));
         } catch (Exception ignored) {
             // Keep screen interactive even if preview fails on unusual devices
+        }
+    }
+
+    /**
+     * Ensures real-time vector preview of corners, opacity, border, and ProgressBar tints
+     * works seamlessly on API < 31 where RemoteViews.setColorStateList is unavailable.
+     */
+    private void applyLiveVectorPreviewFallback(View applied) {
+        if (applied == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return;
+
+        float padDp = WidgetConfig.KIND_RESUMO.equals(widgetKind) ? 14f : 12f;
+        WidgetThemeHelper.ResolvedPalette palette =
+            WidgetThemeHelper.resolve(this, config, data, widgetKind, padDp);
+
+        int cardId;
+        int borderId;
+        if (WidgetConfig.KIND_DIARIO.equals(widgetKind)) {
+            cardId = R.id.diario_card;
+            borderId = R.id.diario_border;
+        } else if (WidgetConfig.KIND_ATALHOS.equals(widgetKind)) {
+            cardId = R.id.atalhos_card;
+            borderId = R.id.atalhos_border;
+        } else if (WidgetConfig.KIND_SALDOS.equals(widgetKind)) {
+            cardId = R.id.saldos_card;
+            borderId = R.id.saldos_border;
+        } else {
+            cardId = R.id.widget_card;
+            borderId = R.id.widget_border;
+        }
+
+        View cardView = applied.findViewById(cardId);
+        if (cardView != null) {
+            cardView.setBackground(roundBox(palette.cardBg, dp(palette.outerRadiusDp), Color.TRANSPARENT, 0));
+        }
+
+        View borderView = applied.findViewById(borderId);
+        if (borderView != null) {
+            if (config.glassBorder && Color.alpha(palette.border) > 0) {
+                borderView.setVisibility(View.VISIBLE);
+                borderView.setBackground(roundBox(Color.TRANSPARENT, dp(palette.outerRadiusDp), palette.border, dp(1)));
+            } else {
+                borderView.setVisibility(View.GONE);
+            }
+        }
+
+        ProgressBar pb = applied.findViewById(R.id.progress_diario);
+        if (pb != null) {
+            pb.setProgressBackgroundTintList(ColorStateList.valueOf(palette.progressTrack));
+            pb.setProgressTintList(ColorStateList.valueOf(palette.progressFill));
         }
     }
 

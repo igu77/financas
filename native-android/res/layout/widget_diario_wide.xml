@@ -4,101 +4,126 @@
     android:layout_height="match_parent"
     android:padding="2dp">
 
-    <ImageView
-        android:id="@+id/diario_bg"
+    <FrameLayout
+        android:id="@+id/diario_card"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitXY" />
-
-    <LinearLayout
-        android:id="@+id/diario_root"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
+        android:background="@drawable/bg_card_r26"
+        android:backgroundTint="#FFF04D9D"
+        android:backgroundTintMode="src_in">
 
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1.15"
-            android:orientation="vertical"
-            android:paddingEnd="12dp">
-
-            <TextView
-                android:id="@+id/diario_label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="diário médio"
-                android:textColor="#3B1C2D"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/diario_value"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:fontFeatureSettings="tnum"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="0,00"
-                android:textColor="#18131A"
-                android:textSize="26sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:id="@+id/diario_root"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center_vertical"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="10dp">
 
             <LinearLayout
-                android:id="@+id/diario_forecast_row"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="end|center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:id="@+id/diario_forecast_icon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_diario_dotted_d" />
+                android:layout_weight="1.15"
+                android:orientation="vertical"
+                android:paddingEnd="12dp">
 
                 <TextView
-                    android:id="@+id/diario_forecast_text"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/diario_label"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
                     android:ellipsize="end"
-                    android:fontFeatureSettings="tnum"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="R$ 0,00"
+                    android:text="diário médio"
                     android:textColor="#3B1C2D"
-                    android:textSize="13sp"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/diario_value"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="0,00"
+                    android:textColor="#18131A"
+                    android:textSize="26sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <ImageView
-                android:id="@+id/diario_progress_img"
-                android:layout_width="match_parent"
-                android:layout_height="10dp"
-                android:layout_marginTop="7dp"
-                android:importantForAccessibility="no"
-                android:scaleType="fitXY" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/diario_forecast_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="end|center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/diario_forecast_icon"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_diario_dotted_d"
+                        android:tint="#3B1C2D"
+                        android:tintMode="src_in" />
+
+                    <TextView
+                        android:id="@+id/diario_forecast_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="R$ 0,00"
+                        android:textColor="#3B1C2D"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progress_diario"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="10dp"
+                    android:layout_marginTop="8dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressBackgroundTint="#331A131A"
+                    android:progressBackgroundTintMode="src_in"
+                    android:progressDrawable="@drawable/progress_diario_pill"
+                    android:progressTint="#1A181D"
+                    android:progressTintMode="src_in" />
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+
+        <ImageView
+            android:id="@+id/diario_border"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/border_card_r26"
+            android:backgroundTint="#29FFFFFF"
+            android:backgroundTintMode="src_in"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </FrameLayout>
 </FrameLayout>

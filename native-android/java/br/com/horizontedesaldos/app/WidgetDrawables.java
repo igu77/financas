@@ -1,141 +1,224 @@
 package br.com.horizontedesaldos.app;
 
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RectF;
+import android.os.Build;
+import android.view.View;
+import android.widget.RemoteViews;
 
 /**
- * Generates lightweight anti-aliased rounded-corner Bitmaps and full-pill progress bars
- * for RemoteViews, strictly capped in pixel size to prevent TransactionTooLargeException
- * (Android Binder 1MB limit) on Samsung One UI Home.
+ * Lightweight native XML drawable and tint helper for all 4 Horizonte widgets.
+ * Renders 100% vector shapes, borders, icons, and progress bars via GPU with zero Bitmaps.
  */
 public final class WidgetDrawables {
-    private static final int MAX_CARD_EDGE_PX = 180;
-    private static final int MAX_STRIP_WIDTH_PX = 176;
-    private static final int MAX_BAR_WIDTH_PX = 200;
-
     private WidgetDrawables() {}
 
-    public static Bitmap roundedCard(
-        float widthDp,
-        float heightDp,
-        float radiusDp,
-        int fillColor,
-        int borderColor,
-        float borderDp
-    ) {
-        float safeW = Math.max(24f, widthDp);
-        float safeH = Math.max(16f, heightDp);
-        float scale = MAX_CARD_EDGE_PX / Math.max(safeW, safeH);
-        int wPx = Math.max(16, Math.round(safeW * scale));
-        int hPx = Math.max(12, Math.round(safeH * scale));
-        float rPx = Math.min(Math.min(wPx, hPx) / 2f, Math.max(0f, radiusDp * scale));
-        float strokePx = Color.alpha(borderColor) > 0 && borderDp > 0f
-            ? Math.max(1f, borderDp * scale)
-            : 0f;
-
-        return drawRoundedRectBitmap(wPx, hPx, rPx, fillColor, borderColor, strokePx);
+    public static int cardBgDrawableForCorner(String cornerStyle) {
+        if (WidgetConfig.CORNER_COMPACT.equals(cornerStyle)) return R.drawable.bg_card_r12;
+        if (WidgetConfig.CORNER_SOFT.equals(cornerStyle)) return R.drawable.bg_card_r18;
+        return R.drawable.bg_card_r26;
     }
 
-    public static Bitmap pillStrip(
-        float widthDp,
-        float heightDp,
-        float radiusDp,
-        int fillColor,
-        int accentBarColor,
-        boolean showLeftAccentBar
+    public static int innerBgDrawableForCorner(String cornerStyle) {
+        if (WidgetConfig.CORNER_COMPACT.equals(cornerStyle)) return R.drawable.bg_inner_r8;
+        if (WidgetConfig.CORNER_SOFT.equals(cornerStyle)) return R.drawable.bg_inner_r12;
+        return R.drawable.bg_inner_r16;
+    }
+
+    public static int borderDrawableForCorner(String cornerStyle) {
+        if (WidgetConfig.CORNER_COMPACT.equals(cornerStyle)) return R.drawable.border_card_r12;
+        if (WidgetConfig.CORNER_SOFT.equals(cornerStyle)) return R.drawable.border_card_r18;
+        return R.drawable.border_card_r26;
+    }
+
+    /**
+     * Applies native rounded card background (preserving exact RGB + alpha via src_in on API 31+)
+     * and separate glass border overlay so background tint never washes out the stroke.
+     */
+    public static void applyCardBackground(
+        RemoteViews views,
+        int cardViewId,
+        int borderViewId,
+        WidgetConfig cfg,
+        WidgetThemeHelper.ResolvedPalette palette,
+        String kind,
+        String tierKey
     ) {
-        float safeW = Math.max(60f, widthDp);
-        float safeH = Math.max(20f, heightDp);
-        float scale = MAX_STRIP_WIDTH_PX / safeW;
-        int wPx = Math.max(48, Math.round(safeW * scale));
-        int hPx = Math.max(16, Math.round(safeH * scale));
-        float rPx = Math.min(hPx / 2f, Math.max(4f, radiusDp * scale));
-
-        Bitmap bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        RectF full = new RectF(0f, 0f, wPx, hPx);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(fillColor);
-        canvas.drawRoundRect(full, rPx, rPx, paint);
-
-        if (showLeftAccentBar) {
-            float barW = Math.max(4f, 5f * scale);
-            float barMargin = Math.max(2f, 4f * scale);
-            paint.setColor(accentBarColor);
-            RectF bar = new RectF(barMargin, barMargin, barMargin + barW, hPx - barMargin);
-            canvas.drawRoundRect(bar, barW / 2f, barW / 2f, paint);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setInt(cardViewId, "setBackgroundResource", cardBgDrawableForCorner(cfg.cornerStyle));
+            views.setColorStateList(
+                cardViewId,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(palette.cardBg)
+            );
+            if (cfg.glassBorder && Color.alpha(palette.border) > 0) {
+                views.setViewVisibility(borderViewId, View.VISIBLE);
+                views.setInt(borderViewId, "setBackgroundResource", borderDrawableForCorner(cfg.cornerStyle));
+                views.setColorStateList(
+                    borderViewId,
+                    "setBackgroundTintList",
+                    ColorStateList.valueOf(palette.border)
+                );
+            } else {
+                views.setViewVisibility(borderViewId, View.GONE);
+            }
+        } else {
+            views.setInt(
+                cardViewId,
+                "setBackgroundResource",
+                fallbackCardDrawable(cfg, palette, kind, tierKey)
+            );
+            if (cfg.glassBorder) {
+                views.setViewVisibility(borderViewId, View.VISIBLE);
+                views.setInt(borderViewId, "setBackgroundResource", R.drawable.border_fallback_glass_r26);
+            } else {
+                views.setViewVisibility(borderViewId, View.GONE);
+            }
         }
-
-        return bmp;
     }
 
-    public static Bitmap pillProgress(
-        float widthDp,
-        float heightDp,
-        float progress01,
+    /**
+     * Applies concentric inner rounded rectangle background (buttons, Saldos strips).
+     */
+    public static void applyInnerBackground(
+        RemoteViews views,
+        int viewId,
+        String cornerStyle,
+        int colorWithAlpha,
+        int fallbackResId
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setInt(viewId, "setBackgroundResource", innerBgDrawableForCorner(cornerStyle));
+            views.setColorStateList(
+                viewId,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(colorWithAlpha)
+            );
+        } else {
+            views.setInt(viewId, "setBackgroundResource", fallbackResId);
+        }
+    }
+
+    /**
+     * Applies full-pill rounded background (e.g., Saldos left accent bar).
+     */
+    public static void applyPillBackground(
+        RemoteViews views,
+        int viewId,
+        int colorWithAlpha,
+        int fallbackResId
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setInt(viewId, "setBackgroundResource", R.drawable.bg_pill);
+            views.setColorStateList(
+                viewId,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(colorWithAlpha)
+            );
+        } else {
+            views.setInt(viewId, "setBackgroundResource", fallbackResId);
+        }
+    }
+
+    /**
+     * Applies native oval circle background (e.g., Resumo rápido quick-add "+" button).
+     */
+    public static void applyCircleBackground(
+        RemoteViews views,
+        int viewId,
+        int colorWithAlpha,
+        int fallbackResId
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setInt(viewId, "setBackgroundResource", R.drawable.bg_circle);
+            views.setColorStateList(
+                viewId,
+                "setBackgroundTintList",
+                ColorStateList.valueOf(colorWithAlpha)
+            );
+        } else {
+            views.setInt(viewId, "setBackgroundResource", fallbackResId);
+        }
+    }
+
+    /**
+     * Tints a vector ImageView preserving alpha channel via setImageTintList (src_in) on API 31+.
+     */
+    public static void tintVectorIcon(RemoteViews views, int imageViewId, int colorWithAlpha) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(
+                imageViewId,
+                "setImageTintList",
+                ColorStateList.valueOf(colorWithAlpha)
+            );
+        } else {
+            int opaque = Color.rgb(
+                Color.red(colorWithAlpha),
+                Color.green(colorWithAlpha),
+                Color.blue(colorWithAlpha)
+            );
+            views.setInt(imageViewId, "setColorFilter", opaque);
+        }
+    }
+
+    /**
+     * Updates native vector ProgressBar value and track/fill tints on API 31+.
+     */
+    public static void applyProgressBar(
+        RemoteViews views,
+        int progressBarId,
+        int progressPct,
         int trackColor,
         int fillColor
     ) {
-        float safeW = Math.max(48f, widthDp);
-        float safeH = Math.max(6f, heightDp);
-        float scale = MAX_BAR_WIDTH_PX / safeW;
-        int wPx = Math.max(40, Math.round(safeW * scale));
-        int hPx = Math.max(8, Math.round(safeH * scale));
-        float rPx = hPx / 2f;
-
-        Bitmap bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setStyle(Paint.Style.FILL);
-
-        // Full pill track
-        paint.setColor(trackColor);
-        canvas.drawRoundRect(new RectF(0f, 0f, wPx, hPx), rPx, rPx, paint);
-
-        // Fill pill clamped [0..1]
-        float clamped = Math.max(0f, Math.min(1f, progress01));
-        if (clamped > 0.01f) {
-            float fillW = Math.max(hPx, wPx * clamped);
-            paint.setColor(fillColor);
-            canvas.drawRoundRect(new RectF(0f, 0f, Math.min(wPx, fillW), hPx), rPx, rPx, paint);
+        int clamped = Math.max(0, Math.min(100, progressPct));
+        views.setProgressBar(progressBarId, 100, clamped, false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(
+                progressBarId,
+                "setProgressBackgroundTintList",
+                ColorStateList.valueOf(trackColor)
+            );
+            views.setColorStateList(
+                progressBarId,
+                "setProgressTintList",
+                ColorStateList.valueOf(fillColor)
+            );
         }
-
-        return bmp;
     }
 
-    private static Bitmap drawRoundedRectBitmap(
-        int wPx,
-        int hPx,
-        float rPx,
-        int fillColor,
-        int borderColor,
-        float strokePx
+    public static int fallbackTierDrawable(String statusKeyOrTier) {
+        String key = WidgetData.mapTierToStatusKey(statusKeyOrTier);
+        switch (key) {
+            case "vermelho_forte":
+                return R.drawable.bg_fallback_tier_danger_deep;
+            case "vermelho":
+                return R.drawable.bg_fallback_tier_danger;
+            case "verde":
+                return R.drawable.bg_fallback_tier_green;
+            case "verde_forte":
+                return R.drawable.bg_fallback_tier_green_deep;
+            default:
+                return R.drawable.bg_fallback_tier_amber;
+        }
+    }
+
+    private static int fallbackCardDrawable(
+        WidgetConfig cfg,
+        WidgetThemeHelper.ResolvedPalette palette,
+        String kind,
+        String tierKey
     ) {
-        Bitmap bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        float inset = strokePx > 0f ? strokePx / 2f : 0f;
-        RectF rect = new RectF(inset, inset, wPx - inset, hPx - inset);
-
-        if (Color.alpha(fillColor) > 0) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(fillColor);
-            canvas.drawRoundRect(rect, rPx, rPx, paint);
+        if (palette.isLightSurface) {
+            return R.drawable.bg_fallback_light_r26;
         }
-
-        if (strokePx > 0f && Color.alpha(borderColor) > 0) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(strokePx);
-            paint.setColor(borderColor);
-            canvas.drawRoundRect(rect, rPx, rPx, paint);
+        if (WidgetConfig.KIND_DIARIO.equals(kind)
+            && (WidgetConfig.THEME_VIBRANT.equals(cfg.themeMode) || WidgetConfig.THEME_DEFAULT.equals(cfg.themeMode))) {
+            return cfg.diarioUseTierColor ? fallbackTierDrawable(tierKey) : R.drawable.bg_fallback_pink_r26;
         }
-
-        return bmp;
+        if (WidgetConfig.KIND_RESUMO.equals(kind) && WidgetConfig.THEME_DEFAULT.equals(cfg.themeMode)) {
+            return fallbackTierDrawable(tierKey);
+        }
+        return R.drawable.bg_fallback_dark_r26;
     }
 }

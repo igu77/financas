@@ -4,68 +4,85 @@
     android:layout_height="match_parent"
     android:padding="2dp">
 
-    <ImageView
-        android:id="@+id/atalhos_bg"
+    <FrameLayout
+        android:id="@+id/atalhos_card"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitXY" />
+        android:background="@drawable/bg_card_r26"
+        android:backgroundTint="#FF25282E"
+        android:backgroundTintMode="src_in">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:padding="10dp">
-
-        <FrameLayout
-            android:id="@+id/atalho_cell_entrada"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginEnd="4dp"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true">
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:padding="10dp">
 
-            <ImageView
-                android:id="@+id/atalho_bg_entrada"
-                android:layout_width="match_parent"
+            <FrameLayout
+                android:id="@+id/atalho_cell_entrada"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/atalho_icon_entrada"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:layout_gravity="center"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_inner_r16"
+                android:backgroundTint="#FF181A1F"
+                android:backgroundTintMode="src_in"
+                android:clickable="true"
                 android:contentDescription="Lançar entrada"
-                android:src="@drawable/ic_badge_entrada" />
-        </FrameLayout>
+                android:focusable="true">
 
-        <FrameLayout
-            android:id="@+id/atalho_cell_principal"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true">
+                <FrameLayout
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_circle"
+                    android:backgroundTint="#FF48A44E"
+                    android:backgroundTintMode="src_in">
 
-            <ImageView
-                android:id="@+id/atalho_bg_principal"
-                android:layout_width="match_parent"
+                    <ImageView
+                        android:id="@+id/atalho_icon_entrada"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_glyph_entrada" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/atalho_cell_principal"
+                android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/atalho_icon_principal"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:layout_gravity="center"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_inner_r16"
+                android:backgroundTint="#FFFF5F1F"
+                android:backgroundTintMode="src_in"
+                android:clickable="true"
                 android:contentDescription="Novo lançamento"
-                android:src="@drawable/ic_badge_wallet_dark" />
-        </FrameLayout>
-    </LinearLayout>
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/atalho_icon_principal"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_glyph_wallet_dark" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/atalhos_border"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/border_card_r26"
+            android:backgroundTint="#29FFFFFF"
+            android:backgroundTintMode="src_in"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </FrameLayout>
 </FrameLayout>

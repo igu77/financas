@@ -5,8 +5,6 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.SizeF;
@@ -16,8 +14,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Upgraded "Resumo rápido" AppWidgetProvider with One UI 8.5+ visual system,
+ * Upgraded "Resumo rápido" AppWidgetProvider with One UI 8.5+ native vector rendering,
  * full resize responsiveness, privacy mode, and per-widget customization.
+ * Zero rasterized Bitmaps.
  */
 public class HorizonteWidgetProvider extends AppWidgetProvider {
     @Override
@@ -100,15 +99,16 @@ public class HorizonteWidgetProvider extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
 
-        Bitmap cardBmp = WidgetDrawables.roundedCard(
-            wDp,
-            hDp,
-            palette.outerRadiusDp,
-            palette.cardBg,
-            palette.border,
-            1f
+        // Native GPU vector card background + separate glass border overlay
+        WidgetDrawables.applyCardBackground(
+            views,
+            R.id.widget_card,
+            R.id.widget_border,
+            cfg,
+            palette,
+            WidgetConfig.KIND_RESUMO,
+            data.tierHoje
         );
-        views.setImageViewBitmap(R.id.widget_bg_shape, cardBmp);
 
         String balanceText = WidgetData.formatMoney(data.saldoHoje, true, cfg.privacyMode);
         String gastoText = WidgetData.formatMoney(data.diarioHojeGasto, true, cfg.privacyMode);
@@ -153,12 +153,16 @@ public class HorizonteWidgetProvider extends AppWidgetProvider {
             views.setTextColor(R.id.widget_footer_meta, palette.textSecondary);
         }
 
-        // Quick-add "+" button
+        // Native oval circle quick-add "+" button
         if (cfg.resumoShowAddButton) {
             views.setViewVisibility(R.id.widget_add_button, View.VISIBLE);
             int orange = WidgetThemeHelper.parseHex(data.accentOrangeHex, WidgetThemeHelper.COLOR_BRAND_ORANGE);
-            Bitmap addBmp = WidgetDrawables.roundedCard(40f, 40f, 20f, orange, Color.TRANSPARENT, 0f);
-            views.setImageViewBitmap(R.id.widget_add_bg, addBmp);
+            WidgetDrawables.applyCircleBackground(
+                views,
+                R.id.widget_add_button,
+                orange,
+                R.drawable.widget_add_btn_bg
+            );
             views.setOnClickPendingIntent(
                 R.id.widget_add_button,
                 WidgetSizeHelper.createAppActionIntent(context, appWidgetId, 42, "lancar_principal", null)
@@ -175,7 +179,7 @@ public class HorizonteWidgetProvider extends AppWidgetProvider {
                     R.id.widget_privacy_btn,
                     cfg.privacyMode ? R.drawable.ic_widget_eye_off : R.drawable.ic_widget_eye
                 );
-                views.setInt(R.id.widget_privacy_btn, "setColorFilter", palette.textSecondary);
+                WidgetDrawables.tintVectorIcon(views, R.id.widget_privacy_btn, palette.textSecondary);
                 views.setOnClickPendingIntent(
                     R.id.widget_privacy_btn,
                     WidgetSizeHelper.createPrivacyToggleIntent(

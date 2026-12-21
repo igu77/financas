@@ -1,52 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/preview_bg_dark"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:background="@drawable/bg_card_r26"
+    android:backgroundTint="#FF25282E"
+    android:backgroundTintMode="src_in">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginBottom="6dp"
-        android:layout_weight="1"
-        android:background="@drawable/preview_strip_danger_deep"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="hoje" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFeatureSettings="tnum" android:gravity="end" android:text="R$ -3.376,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginBottom="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_inner_r16"
+            android:backgroundTint="#FF8D1E1D"
+            android:backgroundTintMode="src_in"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="hoje" android:textColor="#FFFFFF" android:textSize="15sp" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:gravity="end" android:includeFontPadding="false" android:text="R$ -3.376,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginBottom="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_inner_r16"
+            android:backgroundTint="#FF9C5057"
+            android:backgroundTintMode="src_in"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="16/10" android:textColor="#FFFFFF" android:textSize="15sp" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:gravity="end" android:includeFontPadding="false" android:text="R$ -376,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_inner_r16"
+            android:backgroundTint="#FF3B7F27"
+            android:backgroundTintMode="src_in"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="17/10" android:textColor="#FFFFFF" android:textSize="15sp" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:gravity="end" android:includeFontPadding="false" android:text="R$ 3.376,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout
+    <ImageView
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginBottom="6dp"
-        android:layout_weight="1"
-        android:background="@drawable/preview_strip_danger"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp">
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="16/10" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFeatureSettings="tnum" android:gravity="end" android:text="R$ -376,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="@drawable/preview_strip_green"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp">
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="17/10" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFeatureSettings="tnum" android:gravity="end" android:text="R$ 3.376,00" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
-    </LinearLayout>
-</LinearLayout>
+        android:layout_height="match_parent"
+        android:background="@drawable/border_card_r26"
+        android:backgroundTint="#29FFFFFF"
+        android:backgroundTintMode="src_in"
+        android:importantForAccessibility="no" />
+</FrameLayout>

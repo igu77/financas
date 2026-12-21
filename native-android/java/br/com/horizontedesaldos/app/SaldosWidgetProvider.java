@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.SizeF;
@@ -15,17 +14,18 @@ import java.util.Map;
 
 /**
  * One UI 8.5+ "Saldos" AppWidgetProvider.
- * Displays stacked pill strips for today + upcoming days with traffic-light colors,
+ * Displays stacked native vector strips for today + upcoming days with traffic-light colors,
  * tabular numerals, automatic luminance contrast, and per-row ISO date navigation.
+ * Zero rasterized Bitmaps.
  */
 public class SaldosWidgetProvider extends AppWidgetProvider {
     private static final int[] ROW_IDS = {
         R.id.saldo_row_0, R.id.saldo_row_1, R.id.saldo_row_2, R.id.saldo_row_3,
         R.id.saldo_row_4, R.id.saldo_row_5, R.id.saldo_row_6
     };
-    private static final int[] BG_IDS = {
-        R.id.saldo_bg_0, R.id.saldo_bg_1, R.id.saldo_bg_2, R.id.saldo_bg_3,
-        R.id.saldo_bg_4, R.id.saldo_bg_5, R.id.saldo_bg_6
+    private static final int[] ACCENT_IDS = {
+        R.id.saldo_accent_0, R.id.saldo_accent_1, R.id.saldo_accent_2, R.id.saldo_accent_3,
+        R.id.saldo_accent_4, R.id.saldo_accent_5, R.id.saldo_accent_6
     };
     private static final int[] DATE_IDS = {
         R.id.saldo_date_0, R.id.saldo_date_1, R.id.saldo_date_2, R.id.saldo_date_3,
@@ -135,15 +135,16 @@ public class SaldosWidgetProvider extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
 
-        Bitmap cardBmp = WidgetDrawables.roundedCard(
-            wDp,
-            hDp,
-            palette.outerRadiusDp,
-            palette.cardBg,
-            palette.border,
-            1f
+        // Native GPU vector outer card + separate glass border overlay
+        WidgetDrawables.applyCardBackground(
+            views,
+            R.id.saldos_card,
+            R.id.saldos_border,
+            cfg,
+            palette,
+            WidgetConfig.KIND_SALDOS,
+            data.tierHoje
         );
-        views.setImageViewBitmap(R.id.saldos_bg, cardBmp);
 
         int desiredRows = cfg.saldosDaysCount > 0
             ? Math.min(capacityRows, cfg.saldosDaysCount)
@@ -151,9 +152,10 @@ public class SaldosWidgetProvider extends AppWidgetProvider {
         int actualRows = Math.min(desiredRows, data.saldosProximos.size());
 
         boolean accentBarMode = WidgetConfig.ROW_STYLE_ACCENT_BAR.equals(cfg.saldosRowStyle);
-        float stripH = capacityRows <= 1 ? 42f : (capacityRows <= 3 ? 38f : 34f);
         float stripW = Math.max(120f, wDp - (paddingDp * 2f));
-        float stripRadius = Math.max(8f, Math.min(14f, palette.innerRadiusDp));
+        int innerFallbackRes = palette.isLightSurface
+            ? R.drawable.bg_fallback_inner_light
+            : R.drawable.bg_fallback_inner_dark;
 
         for (int i = 0; i < capacityRows; i++) {
             if (i >= actualRows) {
@@ -165,16 +167,28 @@ public class SaldosWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(ROW_IDS[i], View.VISIBLE);
 
             int tierBg = WidgetThemeHelper.resolveTierBg(day.statusKey, true);
-            int rowFill = accentBarMode ? palette.innerBg : tierBg;
-            Bitmap stripBmp = WidgetDrawables.pillStrip(
-                stripW,
-                stripH,
-                stripRadius,
-                rowFill,
-                tierBg,
-                accentBarMode
-            );
-            views.setImageViewBitmap(BG_IDS[i], stripBmp);
+            int tierFallbackRes = WidgetDrawables.fallbackTierDrawable(day.statusKey);
+
+            if (accentBarMode) {
+                WidgetDrawables.applyInnerBackground(
+                    views,
+                    ROW_IDS[i],
+                    cfg.cornerStyle,
+                    palette.innerBg,
+                    innerFallbackRes
+                );
+                views.setViewVisibility(ACCENT_IDS[i], View.VISIBLE);
+                WidgetDrawables.applyPillBackground(views, ACCENT_IDS[i], tierBg, tierFallbackRes);
+            } else {
+                WidgetDrawables.applyInnerBackground(
+                    views,
+                    ROW_IDS[i],
+                    cfg.cornerStyle,
+                    tierBg,
+                    tierFallbackRes
+                );
+                views.setViewVisibility(ACCENT_IDS[i], View.GONE);
+            }
 
             String dateLabel = WidgetConfig.DATE_STYLE_DM.equals(cfg.saldosDateStyle)
                 ? day.dataDM
@@ -189,7 +203,7 @@ public class SaldosWidgetProvider extends AppWidgetProvider {
             views.setTextViewText(VAL_IDS[i], valLabel);
             views.setTextColor(VAL_IDS[i], valueColor);
 
-            float dateSp = Math.max(12f, 15f * textScale);
+            float dateSp = Math.max(11.5f, (capacityRows <= 3 ? 15f : 13.5f) * textScale);
             float valSp = WidgetSizeHelper.fitCurrencySp(
                 capacityRows <= 3 ? 16f : 14.5f,
                 valLabel,
@@ -219,7 +233,7 @@ public class SaldosWidgetProvider extends AppWidgetProvider {
                     R.id.saldos_privacy_btn,
                     cfg.privacyMode ? R.drawable.ic_widget_eye_off : R.drawable.ic_widget_eye
                 );
-                views.setInt(R.id.saldos_privacy_btn, "setColorFilter", palette.textSecondary);
+                WidgetDrawables.tintVectorIcon(views, R.id.saldos_privacy_btn, palette.textSecondary);
                 views.setOnClickPendingIntent(
                     R.id.saldos_privacy_btn,
                     WidgetSizeHelper.createPrivacyToggleIntent(

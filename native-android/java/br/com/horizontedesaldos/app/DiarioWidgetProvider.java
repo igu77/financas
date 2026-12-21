@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.SizeF;
@@ -16,8 +15,8 @@ import java.util.Map;
 
 /**
  * One UI 8.5+ "Diário" AppWidgetProvider.
- * Displays monthly daily average, forecast, and pill progress bar.
- * Adapts cleanly from 1x1/2x1 up to 4x3+ expanded stats.
+ * Displays monthly daily average, forecast, and native vector pill ProgressBar.
+ * Adapts cleanly from 1x1/2x1 up to 4x3+ expanded stats with zero rasterized Bitmaps.
  */
 public class DiarioWidgetProvider extends AppWidgetProvider {
     @Override
@@ -106,16 +105,16 @@ public class DiarioWidgetProvider extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
 
-        // Rounded card background with optional glass border and exact opacity
-        Bitmap cardBmp = WidgetDrawables.roundedCard(
-            wDp,
-            hDp,
-            palette.outerRadiusDp,
-            palette.cardBg,
-            palette.border,
-            1f
+        // Native GPU vector card background + separate glass border overlay
+        WidgetDrawables.applyCardBackground(
+            views,
+            R.id.diario_card,
+            R.id.diario_border,
+            cfg,
+            palette,
+            WidgetConfig.KIND_DIARIO,
+            data.tierHoje
         );
-        views.setImageViewBitmap(R.id.diario_bg, cardBmp);
 
         // Texts
         String heroText = WidgetData.formatMoney(data.diarioMedio, cfg.diarioShowCurrency, cfg.privacyMode);
@@ -142,28 +141,28 @@ public class DiarioWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(R.id.diario_forecast_row, cfg.diarioShowForecast ? View.VISIBLE : View.GONE);
             views.setTextViewText(R.id.diario_forecast_text, forecastText);
             views.setTextColor(R.id.diario_forecast_text, palette.textSecondary);
-            views.setInt(R.id.diario_forecast_icon, "setColorFilter", palette.textSecondary);
+            WidgetDrawables.tintVectorIcon(views, R.id.diario_forecast_icon, palette.textSecondary);
             WidgetSizeHelper.applySafeTextSize(views, R.id.diario_forecast_text, Math.max(11f, 14f * textScale));
         }
 
-        // Full-pill progress bar
+        // Native vector full-pill ProgressBar
         if (cfg.diarioShowProgress) {
-            views.setViewVisibility(R.id.diario_progress_img, View.VISIBLE);
-            float ratio = data.diarioPrevisto > 0
-                ? (float) (data.diarioMedio / data.diarioPrevisto)
-                : (data.diarioMedio > 0 ? 1f : 0f);
-            float barW = layoutId == R.layout.widget_diario_wide ? (wDp * 0.42f) : (wDp - 32f);
-            float barH = layoutId == R.layout.widget_diario_compact ? 8f : 12f;
-            Bitmap barBmp = WidgetDrawables.pillProgress(
-                barW,
-                barH,
-                ratio,
+            views.setViewVisibility(R.id.progress_diario, View.VISIBLE);
+            int progressoPct;
+            if (data.diarioPrevisto > 0) {
+                progressoPct = Math.round((float) ((data.diarioMedio / data.diarioPrevisto) * 100.0));
+            } else {
+                progressoPct = data.diarioMedio > 0 ? 100 : 0;
+            }
+            WidgetDrawables.applyProgressBar(
+                views,
+                R.id.progress_diario,
+                progressoPct,
                 palette.progressTrack,
                 palette.progressFill
             );
-            views.setImageViewBitmap(R.id.diario_progress_img, barBmp);
         } else {
-            views.setViewVisibility(R.id.diario_progress_img, View.GONE);
+            views.setViewVisibility(R.id.progress_diario, View.GONE);
         }
 
         // Expanded stats (3x2 / 4x2 / 4x3+)
@@ -193,7 +192,7 @@ public class DiarioWidgetProvider extends AppWidgetProvider {
                     R.id.diario_privacy_btn,
                     cfg.privacyMode ? R.drawable.ic_widget_eye_off : R.drawable.ic_widget_eye
                 );
-                views.setInt(R.id.diario_privacy_btn, "setColorFilter", palette.textSecondary);
+                WidgetDrawables.tintVectorIcon(views, R.id.diario_privacy_btn, palette.textSecondary);
                 views.setOnClickPendingIntent(
                     R.id.diario_privacy_btn,
                     WidgetSizeHelper.createPrivacyToggleIntent(
