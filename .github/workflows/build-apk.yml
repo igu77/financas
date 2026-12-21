@@ -44,6 +44,9 @@ jobs:
           fi
 
       - name: Apply native widget, shortcuts and manifest patches
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
         run: node scripts/apply-android-native.mjs
 
       - name: Sync Capacitor Android project
@@ -65,7 +68,7 @@ jobs:
              [ -n "$ANDROID_KEY_PASSWORD" ]; then
             echo "Signing secrets detected: building signed release APK."
             KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
             trap 'rm -f "$KEYSTORE_PATH"' EXIT
 
             ./gradlew --no-daemon assembleRelease \
@@ -74,9 +77,14 @@ jobs:
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
-            APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+            APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' ! -name '*-unsigned.apk' | head -n 1)"
             if [ -z "$APK_PATH" ]; then
-              echo "Error: signed release APK not found."
+              UNSIGNED_APK="$(find app/build/outputs/apk/release -name '*-unsigned.apk' | head -n 1)"
+              if [ -n "$UNSIGNED_APK" ]; then
+                echo "Error: only an unsigned release APK was generated ($UNSIGNED_APK). Check ANDROID_KEYSTORE_* secrets and signing configuration."
+              else
+                echo "Error: signed release APK not found in app/build/outputs/apk/release."
+              fi
               exit 1
             fi
             echo "apk_path=android/$APK_PATH" >> "$GITHUB_OUTPUT"

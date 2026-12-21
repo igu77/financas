@@ -12,6 +12,7 @@ const ANDROID_MAIN = path.join(ROOT, 'android', 'app', 'src', 'main');
 const ANDROID_JAVA = path.join(ANDROID_MAIN, 'java');
 const ANDROID_RES = path.join(ANDROID_MAIN, 'res');
 const MANIFEST_PATH = path.join(ANDROID_MAIN, 'AndroidManifest.xml');
+const BUILD_GRADLE_PATH = path.join(ROOT, 'android', 'app', 'build.gradle');
 
 function copyDirRecursive(srcDir, destDir) {
   if (!fs.existsSync(srcDir)) return 0;
@@ -257,6 +258,54 @@ function patchFilePathsXml() {
   console.log('[apply-android-native] Patched res/xml/file_paths.xml with <cache-path name="my_cache" path="." />.');
 }
 
+function patchBuildGradleVersion() {
+  const rawCode = process.env.ANDROID_VERSION_CODE?.trim();
+  const rawName = process.env.ANDROID_VERSION_NAME?.trim();
+  const hasCode = Boolean(rawCode);
+  const hasName = Boolean(rawName);
+
+  const versionCode = hasCode ? (/^\d+$/.test(rawCode) ? Number.parseInt(rawCode, 10) : NaN) : 1;
+  if (hasCode && (!Number.isInteger(versionCode) || versionCode < 1)) {
+    throw new Error(`Invalid ANDROID_VERSION_CODE="${rawCode}". Expected a positive integer.`);
+  }
+
+  const versionName = (hasName ? rawName : '1.0').replace(/["\\\r\n]/g, '');
+  if (hasName && !versionName) {
+    throw new Error('Invalid ANDROID_VERSION_NAME. Value cannot be empty after sanitization.');
+  }
+
+  if (!fs.existsSync(BUILD_GRADLE_PATH)) {
+    if (hasCode || hasName) {
+      throw new Error(`build.gradle not found at ${BUILD_GRADLE_PATH}`);
+    }
+    console.log('[apply-android-native] android/app/build.gradle not found, skipping version patch.');
+    return;
+  }
+
+  const original = fs.readFileSync(BUILD_GRADLE_PATH, 'utf8');
+  const codeRegex = /^(\s*versionCode\s*=?\s*)\d+/m;
+  const nameRegex = /^(\s*versionName\s*=?\s*)["'][^"']*["']/m;
+
+  if (!codeRegex.test(original) || !nameRegex.test(original)) {
+    throw new Error(`Could not locate versionCode/versionName in ${BUILD_GRADLE_PATH}`);
+  }
+
+  const patched = original
+    .replace(codeRegex, `$1${versionCode}`)
+    .replace(nameRegex, `$1"${versionName}"`);
+
+  if (patched !== original) {
+    fs.writeFileSync(BUILD_GRADLE_PATH, patched, 'utf8');
+    console.log(
+      `[apply-android-native] Updated android/app/build.gradle versionCode=${versionCode}, versionName="${versionName}".`
+    );
+  } else {
+    console.log(
+      `[apply-android-native] android/app/build.gradle already at versionCode=${versionCode}, versionName="${versionName}".`
+    );
+  }
+}
+
 function main() {
   if (!fs.existsSync(ANDROID_MAIN)) {
     console.error(
@@ -273,6 +322,7 @@ function main() {
   applyLauncherIcons();
   patchAndroidManifest();
   patchFilePathsXml();
+  patchBuildGradleVersion();
   console.log('[apply-android-native] Done.');
 }
 
