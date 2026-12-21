@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, X } from 'lucide-react';
+import { triggerHaptic } from '../native/haptics';
 
 export interface AppSelectOption {
   value: string;
@@ -182,6 +183,7 @@ export const AppSelect: React.FC<AppSelectProps> = ({
                       aria-selected={selected}
                       onClick={(e) => {
                         e.stopPropagation();
+                        triggerHaptic('light');
                         onChange(opt.value);
                         closePanel(true);
                       }}

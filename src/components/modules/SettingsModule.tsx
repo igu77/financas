@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bell,
+  BellOff,
   Check,
   ClipboardPaste,
   Copy,
@@ -10,23 +12,35 @@ import {
   EyeOff,
   Moon,
   RotateCcw,
+  Send,
   Share2,
   Smartphone,
   Sun,
   Upload,
+  Vibrate,
   X,
 } from 'lucide-react';
-import type { AppSettings, FinanceState } from '../../types/finance';
-import { formatBRL, maskCurrencyInput, parseBRLInput } from '../../utils/format';
+import type { AppSettings, FinanceState, NotificationSettings } from '../../types/finance';
+import { formatBRL, maskCurrencyInput, pad2, parseBRLInput } from '../../utils/format';
 import { buildWidgetSnapshot, tierLabel } from '../../utils/engine';
+import {
+  buildNotificationSchedule,
+  normalizeNotificationSettings,
+} from '../../utils/notifications';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import {
+  checkNativeNotificationPermission,
   isNativePlatform,
+  requestNativeNotificationPermission,
   saveNativeFile,
+  sendNativeTestNotification,
   shareNativeFile,
+  type NativeNotificationPermissionResult,
 } from '../../native/widgetBridge';
+import { setHapticsEnabled, triggerHaptic } from '../../native/haptics';
 import { getTierCellStyle } from '../TypeBadge';
 import { AppDatePicker } from '../AppDatePicker';
+import { AppSelect, type AppSelectOption } from '../AppSelect';
 
 interface SettingsModuleProps {
   state: FinanceState;
@@ -98,6 +112,123 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const canShareBackup =
     nativePlatform || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
 
+  // Smart notifications state & options
+  const notif = useMemo(
+    () => normalizeNotificationSettings(settings.notifications),
+    [settings.notifications]
+  );
+  const [notifPerm, setNotifPerm] = useState<NativeNotificationPermissionResult | null>(null);
+  const [notifFeedback, setNotifFeedback] = useState<{ kind: FeedbackKind; message: string } | null>(null);
+
+  useEffect(() => {
+    if (!nativePlatform) return;
+    let active = true;
+    void checkNativeNotificationPermission().then((res) => {
+      if (active) setNotifPerm(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [nativePlatform]);
+
+  const upcomingNotifications = useMemo(
+    () => buildNotificationSchedule(state, todayStr),
+    [state, todayStr]
+  );
+
+  const billDaysOptions = useMemo<AppSelectOption[]>(
+    () => [
+      { value: '0', label: 'No dia do vencimento' },
+      { value: '1', label: '1 dia antes' },
+      { value: '2', label: '2 dias antes' },
+    ],
+    []
+  );
+
+  const morningHourOptions = useMemo<AppSelectOption[]>(
+    () =>
+      [6, 7, 8, 9, 10, 11, 12].map((h) => ({
+        value: String(h),
+        label: `${pad2(h)}:00`,
+      })),
+    []
+  );
+
+  const eveningHourOptions = useMemo<AppSelectOption[]>(
+    () =>
+      [17, 18, 19, 20, 21, 22, 23].map((h) => ({
+        value: String(h),
+        label: `${pad2(h)}:00`,
+      })),
+    []
+  );
+
+  const updateNotifications = (patch: Partial<NotificationSettings>) => {
+    onUpdateSettings({
+      notifications: {
+        ...notif,
+        ...patch,
+      },
+    });
+  };
+
+  const handleToggleNotificationsMaster = async () => {
+    setNotifFeedback(null);
+    if (notif.enabled) {
+      updateNotifications({ enabled: false });
+      return;
+    }
+
+    if (nativePlatform) {
+      const perm = await requestNativeNotificationPermission();
+      setNotifPerm(perm);
+      if (!perm.granted) {
+        setNotifFeedback({
+          kind: 'error',
+          message:
+            'Permissão de notificações negada no Android. Ative nas configurações do sistema para receber alertas.',
+        });
+        return;
+      }
+    }
+
+    updateNotifications({ enabled: true });
+    setNotifFeedback({
+      kind: 'success',
+      message: nativePlatform
+        ? 'Notificações inteligentes ativadas e agendadas no aparelho.'
+        : 'Preferências ativadas! Os alertas locais serão disparados automaticamente no app Android.',
+    });
+  };
+
+  const handleRequestNativePermission = async () => {
+    const perm = await requestNativeNotificationPermission();
+    setNotifPerm(perm);
+    if (perm.granted) {
+      setNotifFeedback({ kind: 'success', message: 'Permissão de notificações concedida.' });
+    } else {
+      setNotifFeedback({
+        kind: 'error',
+        message: 'Permissão ainda desativada. Habilite em Configurações do Android → Apps → Horizonte de Saldos.',
+      });
+    }
+  };
+
+  const handleSendTestNotification = async () => {
+    const res = await sendNativeTestNotification();
+    if (res.sent) {
+      setNotifFeedback({
+        kind: 'success',
+        message: 'Notificação de teste enviada! Toque nela na barra superior para testar o atalho.',
+      });
+    } else {
+      setNotifFeedback({
+        kind: 'error',
+        message: 'Não foi possível enviar o teste. Verifique a permissão de notificações do Android.',
+      });
+    }
+  };
+
   const widgetSnap = useMemo(() => buildWidgetSnapshot(state, todayStr), [state, todayStr]);
 
   const setFeedback = (kind: FeedbackKind, message: string) => {
@@ -143,6 +274,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         if (res.cancelled) {
           setFeedback('neutral', 'Exportação cancelada.');
         } else if (res.saved) {
+          triggerHaptic('success');
           setFeedback('success', `Backup salvo como ${res.fileName ?? fileName}.`);
         } else {
           setFeedback('error', 'Não foi possível salvar o arquivo de backup.');
@@ -162,6 +294,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    triggerHaptic('success');
     setFeedback('success', `Backup baixado (${fileName}).`);
   };
 
@@ -169,6 +302,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     const json = JSON.stringify(state, null, 2);
     const ok = await copyTextWithFallback(json);
     if (ok) {
+      triggerHaptic('success');
       setCopiedRecently(true);
       setFeedback('success', 'Backup JSON copiado para a área de transferência.');
       window.setTimeout(() => setCopiedRecently(false), 2500);
@@ -268,9 +402,23 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   };
 
   const handleConfirmReset = () => {
+    triggerHaptic('warning');
     onResetAll();
     setResetModalOpen(false);
     setFeedback('neutral', 'Todos os dados locais foram limpos.');
+  };
+
+  const hapticsEnabled = settings.hapticsEnabled ?? true;
+
+  const handleToggleHaptics = () => {
+    const next = !hapticsEnabled;
+    onUpdateSettings({ hapticsEnabled: next });
+    if (next) {
+      setHapticsEnabled(true);
+      triggerHaptic('light');
+    } else {
+      setHapticsEnabled(false);
+    }
   };
 
   const initialBalanceDisplay = maskCurrencyInput(
@@ -324,6 +472,262 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           {settings.privacyMode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           {settings.privacyMode ? 'Valores ocultos' : 'Valores visíveis'}
         </button>
+      </section>
+
+      {/* Haptic Feedback */}
+      <section className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+        <div>
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">Resposta tátil (vibração)</h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Vibração sutil ao navegar, selecionar datas e arrastar lançamentos no Android.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleToggleHaptics}
+          aria-label={hapticsEnabled ? 'Desativar resposta tátil' : 'Ativar resposta tátil'}
+          aria-pressed={hapticsEnabled}
+          className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors ${
+            hapticsEnabled
+              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+              : 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+          }`}
+        >
+          <Vibrate className="h-4 w-4" />
+          {hapticsEnabled ? 'Ativada' : 'Desativada'}
+        </button>
+      </section>
+
+      {/* Smart Local Notifications */}
+      <section className="flex flex-col gap-3.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              {notif.enabled ? (
+                <Bell className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+              ) : (
+                <BellOff className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              )}
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Notificações inteligentes</h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Lembretes locais de vencimentos, check-in do Diário e alertas do semáforo de saldo — sem internet ou servidor.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleToggleNotificationsMaster()}
+            aria-label={notif.enabled ? 'Desativar notificações inteligentes' : 'Ativar notificações inteligentes'}
+            aria-pressed={notif.enabled}
+            className={`inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-colors ${
+              notif.enabled
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                : 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+            }`}
+          >
+            {notif.enabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+            {notif.enabled ? 'Ativadas' : 'Desativadas'}
+          </button>
+        </div>
+
+        {nativePlatform && notifPerm && !notifPerm.granted && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-yellow-text)]/30 bg-[var(--status-yellow-bg)] px-3 py-2.5 text-xs text-[var(--status-yellow-text)]">
+            <span>Permissão de notificações do Android pendente para disparar lembretes.</span>
+            <button
+              type="button"
+              onClick={() => void handleRequestNativePermission()}
+              className="min-h-[34px] rounded-lg bg-[var(--accent-cta)] px-3 text-xs font-semibold text-[var(--text-inverse)]"
+            >
+              Permitir no Android
+            </button>
+          </div>
+        )}
+
+        {notif.enabled && (
+          <div className="flex flex-col gap-3 border-t border-[var(--border-hairline)] pt-3">
+            {/* 1. Bill & Invoice Reminders */}
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xs font-bold text-[var(--text-primary)]">Contas e faturas a vencer</h3>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Avisa sobre saídas, assinaturas e faturas ainda previstas. Toque na notificação para abrir o dia.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notif.billReminders}
+                  aria-label="Alternar lembrete de contas e faturas"
+                  onClick={() => updateNotifications({ billReminders: !notif.billReminders })}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    notif.billReminders ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                      notif.billReminders ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {notif.billReminders && (
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="notif-bill-days" className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
+                      Antecedência do aviso
+                    </label>
+                    <AppSelect
+                      id="notif-bill-days"
+                      value={String(notif.billDaysBefore)}
+                      onChange={(val) => {
+                        const parsed = Number(val);
+                        updateNotifications({
+                          billDaysBefore: parsed === 0 || parsed === 2 ? parsed : 1,
+                        });
+                      }}
+                      options={billDaysOptions}
+                      title="Antecedência do aviso"
+                      ariaLabel="Antecedência do aviso de contas"
+                      className="min-h-[40px]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="notif-morning-hour" className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
+                      Horário da manhã
+                    </label>
+                    <AppSelect
+                      id="notif-morning-hour"
+                      value={String(notif.morningHour)}
+                      onChange={(val) => updateNotifications({ morningHour: Number(val) || 9 })}
+                      options={morningHourOptions}
+                      title="Horário da manhã"
+                      ariaLabel="Horário dos lembretes da manhã"
+                      className="min-h-[40px]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Daily Check-in */}
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xs font-bold text-[var(--text-primary)]">Check-in diário de gastos</h3>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Lembrete noturno caso você ainda não tenha lançado gastos no Diário hoje. Abre direto o formulário de Diário.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notif.dailyCheckIn}
+                  aria-label="Alternar check-in diário de gastos"
+                  onClick={() => updateNotifications({ dailyCheckIn: !notif.dailyCheckIn })}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    notif.dailyCheckIn ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                      notif.dailyCheckIn ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {notif.dailyCheckIn && (
+                <div className="mt-3 max-w-[220px]">
+                  <label htmlFor="notif-evening-hour" className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
+                    Horário do check-in
+                  </label>
+                  <AppSelect
+                    id="notif-evening-hour"
+                    value={String(notif.eveningHour)}
+                    onChange={(val) => updateNotifications({ eveningHour: Number(val) || 20 })}
+                    options={eveningHourOptions}
+                    title="Horário do check-in"
+                    ariaLabel="Horário do check-in diário"
+                    className="min-h-[40px]"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* 3. Traffic-Light Balance Alert */}
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xs font-bold text-[var(--text-primary)]">Alerta do semáforo de saldo</h3>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Avisa na véspera (às {pad2(notif.morningHour)}:00) quando o saldo projetado entra em Atenção, Negativo ou Crítico.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notif.trafficLightAlert}
+                  aria-label="Alternar alerta do semáforo de saldo"
+                  onClick={() => updateNotifications({ trafficLightAlert: !notif.trafficLightAlert })}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    notif.trafficLightAlert ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                      notif.trafficLightAlert ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Summary & Native Test Action */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[var(--text-secondary)]">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {upcomingNotifications.length > 0
+                    ? `${upcomingNotifications.length} ${upcomingNotifications.length === 1 ? 'alerta programado' : 'alertas programados'} para os próximos 14 dias`
+                    : 'Nenhum alerta previsto nos próximos 14 dias'}
+                </span>
+                {settings.privacyMode && (
+                  <span>Modo privacidade ativo: os valores em R$ ficam ocultos no texto das notificações.</span>
+                )}
+                {!nativePlatform && (
+                  <span>Preferências salvas no backup local; os alertas disparam automaticamente no app Android instalado.</span>
+                )}
+              </div>
+
+              {nativePlatform && (
+                <button
+                  type="button"
+                  onClick={() => void handleSendTestNotification()}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                >
+                  <Send className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  Testar notificação
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {notifFeedback && (
+          <p
+            role="status"
+            className={`rounded-xl px-3 py-2 text-xs font-medium ${
+              notifFeedback.kind === 'error'
+                ? 'bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+                : notifFeedback.kind === 'success'
+                  ? 'bg-[var(--status-green-bg)] text-[var(--status-green-text)]'
+                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {notifFeedback.message}
+          </p>
+        )}
       </section>
 
       {/* Financial Base Parameters */}

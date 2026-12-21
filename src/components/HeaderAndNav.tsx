@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { AppTab, BalanceTier } from '../types/finance';
 import { formatMonthShort, parseISODate } from '../utils/format';
+import { triggerHaptic } from '../native/haptics';
 import { BrandMark, HorizonGridIcon, TodayCalendarIcon } from './TypeBadge';
 
 interface DesktopSidebarProps {
@@ -283,7 +284,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     return (
       <button
         type="button"
-        onClick={() => onChangeTab(id)}
+        onClick={() => {
+          if (id !== activeTab) triggerHaptic('light');
+          onChangeTab(id);
+        }}
         aria-label={label}
         aria-current={active ? 'page' : undefined}
         className={`relative flex h-full flex-col items-center justify-center gap-0.5 transition-colors ${
@@ -314,7 +318,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         <div className="flex items-center justify-center">
           <button
             type="button"
-            onClick={onOpenAdd}
+            onClick={() => {
+              triggerHaptic('medium');
+              onOpenAdd();
+            }}
             aria-label="Novo lançamento rápido"
             className="flex h-[50px] w-[50px] -translate-y-1.5 items-center justify-center rounded-full bg-[var(--accent-cta)] text-[var(--text-inverse)] shadow-md transition-transform active:scale-95"
           >

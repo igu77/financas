@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pure #FFFFFFFF monochrome card frame (evenOdd concentric cutout for crisp Material You / One UI tinting) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M34.5,30 H73.5 A8.5,8.5 0 0,1 82,38.5 V69.5 A8.5,8.5 0 0,1 73.5,78 H34.5 A8.5,8.5 0 0,1 26,69.5 V38.5 A8.5,8.5 0 0,1 34.5,30 Z M34.5,33.4 H73.5 A5.1,5.1 0 0,1 78.6,38.5 V69.5 A5.1,5.1 0 0,1 73.5,74.6 H34.5 A5.1,5.1 0 0,1 29.4,69.5 V38.5 A5.1,5.1 0 0,1 34.5,33.4 Z" />
+
+    <!-- Header divider line -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M29,44.2 H79 V46.8 H29 Z" />
+
+    <!-- Header dot (centered vertically between top border 33.4 and divider 44.2) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M37.5,36.5 A2.3,2.3 0 1,0 37.5,41.1 A2.3,2.3 0 1,0 37.5,36.5 Z" />
+
+    <!-- Header bar -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M44.8,37.0 H68.7 A1.8,1.8 0 0,1 70.5,38.8 A1.8,1.8 0 0,1 68.7,40.6 H44.8 A1.8,1.8 0 0,1 43.0,38.8 A1.8,1.8 0 0,1 44.8,37.0 Z" />
+
+    <!-- 6 crisp traffic-light blocks -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M35.4,51.8 H43.0 A1.9,1.9 0 0,1 44.9,53.7 V56.7 A1.9,1.9 0 0,1 43.0,58.6 H35.4 A1.9,1.9 0 0,1 33.5,56.7 V53.7 A1.9,1.9 0 0,1 35.4,51.8 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50.2,51.8 H57.8 A1.9,1.9 0 0,1 59.7,53.7 V56.7 A1.9,1.9 0 0,1 57.8,58.6 H50.2 A1.9,1.9 0 0,1 48.3,56.7 V53.7 A1.9,1.9 0 0,1 50.2,51.8 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M65.0,51.8 H72.6 A1.9,1.9 0 0,1 74.5,53.7 V56.7 A1.9,1.9 0 0,1 72.6,58.6 H65.0 A1.9,1.9 0 0,1 63.1,56.7 V53.7 A1.9,1.9 0 0,1 65.0,51.8 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M35.4,61.8 H43.0 A1.9,1.9 0 0,1 44.9,63.7 V66.7 A1.9,1.9 0 0,1 43.0,68.6 H35.4 A1.9,1.9 0 0,1 33.5,66.7 V63.7 A1.9,1.9 0 0,1 35.4,61.8 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50.2,61.8 H57.8 A1.9,1.9 0 0,1 59.7,63.7 V66.7 A1.9,1.9 0 0,1 57.8,68.6 H50.2 A1.9,1.9 0 0,1 48.3,66.7 V63.7 A1.9,1.9 0 0,1 50.2,61.8 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M65.0,61.8 H72.6 A1.9,1.9 0 0,1 74.5,63.7 V66.7 A1.9,1.9 0 0,1 72.6,68.6 H65.0 A1.9,1.9 0 0,1 63.1,66.7 V63.7 A1.9,1.9 0 0,1 65.0,61.8 Z" />
+</vector>

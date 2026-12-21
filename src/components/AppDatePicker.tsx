@@ -12,6 +12,7 @@ import {
   parseISODate,
   toISODate,
 } from '../utils/format';
+import { triggerHaptic } from '../native/haptics';
 
 export interface AppDatePickerProps {
   id?: string;
@@ -115,6 +116,7 @@ export const AppDatePicker: React.FC<AppDatePickerProps> = ({
   };
 
   const handleSelectISO = (iso: string) => {
+    triggerHaptic('light');
     onChange(iso);
     closePanel(true);
   };

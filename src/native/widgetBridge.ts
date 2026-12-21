@@ -2,10 +2,13 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 
+import type { ScheduledNotificationItem } from '../types/finance';
+
 export type NativeShortcutAction =
   | 'add'
   | 'today'
   | 'hoje'
+  | 'ver_dia'
   | 'diario'
   | 'totais'
   | 'lancar_entrada'
@@ -17,8 +20,16 @@ export type NativeShortcutAction =
 
 export interface WidgetActionPayload {
   action: NativeShortcutAction;
-  date?: string; // Optional YYYY-MM-DD when tapping a day strip in Saldos widget
+  date?: string; // Optional YYYY-MM-DD when tapping a day strip in Saldos widget or a notification
 }
+
+export interface NativeNotificationPermissionResult {
+  granted: boolean;
+  systemEnabled: boolean;
+  status: 'granted' | 'denied' | 'prompt' | 'unsupported';
+}
+
+export type NativeHapticStyle = 'light' | 'medium' | 'success' | 'warning';
 
 export const WIDGET_SNAPSHOT_STORAGE_KEY = 'horizonte_widget_snapshot';
 
@@ -54,6 +65,12 @@ interface WidgetBridgePlugin {
   consumePendingAction(): Promise<{ action?: string | null; date?: string | null }>;
   saveFile(options: NativeSaveFileOptions): Promise<NativeSaveFileResult>;
   shareFile(options: NativeShareFileOptions): Promise<NativeShareFileResult>;
+  checkNotificationPermission(): Promise<NativeNotificationPermissionResult>;
+  requestNotificationPermission(): Promise<NativeNotificationPermissionResult>;
+  scheduleNotifications(options: { itemsJson: string }): Promise<{ scheduled: number }>;
+  cancelAllNotifications(): Promise<{ cancelled: boolean }>;
+  sendTestNotification(): Promise<{ sent: boolean }>;
+  triggerHaptic(options: { style: NativeHapticStyle }): Promise<void>;
   addListener(
     eventName: 'shortcutAction',
     listenerFunc: (data: { action: string; date?: string | null }) => void
@@ -107,6 +124,10 @@ function mapActionToken(token: string): NativeShortcutAction | null {
       return 'today';
     case 'hoje':
       return 'hoje';
+    case 'ver_dia':
+    case 'dia':
+    case 'notificacao':
+      return 'ver_dia';
     case 'diario':
     case 'diarios':
       return 'diario';
@@ -212,6 +233,94 @@ export async function shareNativeFile(
     return { shared: false };
   }
   return WidgetBridge.shareFile(options);
+}
+
+/**
+ * Checks Android notification permission state (POST_NOTIFICATIONS on API 33+ and system channel state).
+ * Safely returns unsupported on web/PWA.
+ */
+export async function checkNativeNotificationPermission(): Promise<NativeNotificationPermissionResult> {
+  if (!isNativePlatform()) {
+    return { granted: false, systemEnabled: false, status: 'unsupported' };
+  }
+  try {
+    return await WidgetBridge.checkNotificationPermission();
+  } catch {
+    return { granted: false, systemEnabled: false, status: 'denied' };
+  }
+}
+
+/**
+ * Requests Android POST_NOTIFICATIONS runtime permission on API 33+ and ensures notification channels exist.
+ * Safely returns unsupported on web/PWA.
+ */
+export async function requestNativeNotificationPermission(): Promise<NativeNotificationPermissionResult> {
+  if (!isNativePlatform()) {
+    return { granted: false, systemEnabled: false, status: 'unsupported' };
+  }
+  try {
+    return await WidgetBridge.requestNotificationPermission();
+  } catch {
+    return { granted: false, systemEnabled: false, status: 'denied' };
+  }
+}
+
+/**
+ * Sends the upcoming scheduled notification items to native Android AlarmManager + SharedPreferences.
+ * Safely no-ops on web/PWA.
+ */
+export async function syncNativeNotifications(
+  items: ScheduledNotificationItem[]
+): Promise<{ scheduled: number }> {
+  if (!isNativePlatform()) {
+    return { scheduled: 0 };
+  }
+  try {
+    return await WidgetBridge.scheduleNotifications({ itemsJson: JSON.stringify(items) });
+  } catch {
+    return { scheduled: 0 };
+  }
+}
+
+/**
+ * Cancels all pending Android alarms and active notifications for Horizonte de Saldos.
+ * Safely no-ops on web/PWA.
+ */
+export async function cancelNativeNotifications(): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    await WidgetBridge.cancelAllNotifications();
+  } catch {
+    // Ignore native bridge errors
+  }
+}
+
+/**
+ * Fires an immediate sample notification on Android to confirm permissions & channels work.
+ * Safely returns { sent: false } on web/PWA.
+ */
+export async function sendNativeTestNotification(): Promise<{ sent: boolean }> {
+  if (!isNativePlatform()) {
+    return { sent: false };
+  }
+  try {
+    return await WidgetBridge.sendTestNotification();
+  } catch {
+    return { sent: false };
+  }
+}
+
+/**
+ * Fires native Android haptic feedback via WebView.performHapticFeedback (no VIBRATE permission).
+ * Safely no-ops on web/PWA.
+ */
+export async function invokeNativeHaptic(style: NativeHapticStyle): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    await WidgetBridge.triggerHaptic({ style });
+  } catch {
+    // Ignore native bridge errors
+  }
 }
 
 /**

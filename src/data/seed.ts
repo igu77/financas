@@ -1,5 +1,15 @@
-import type { FinanceState } from '../types/finance';
+import type { FinanceState, NotificationSettings } from '../types/finance';
 import { getTodaySaoPaulo } from '../utils/format';
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  enabled: false,
+  billReminders: true,
+  billDaysBefore: 1,
+  morningHour: 9,
+  dailyCheckIn: true,
+  eveningHour: 20,
+  trafficLightAlert: true,
+};
 
 /**
  * Clean empty initial state for Horizonte de Saldos.
@@ -24,6 +34,8 @@ export function createEmptyState(referenceDate?: string): FinanceState {
         greenLimit: 1000,
         greenDeepLimit: 3000,
       },
+      notifications: { ...DEFAULT_NOTIFICATION_SETTINGS },
+      hapticsEnabled: true,
     },
     tags: [],
     cards: [],

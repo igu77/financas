@@ -1,5 +1,6 @@
-import React from 'react';
-import { CheckCircle2, Circle, Plus, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CheckCircle2, Circle, Plus, Trash2, X } from 'lucide-react';
 import type {
   DayProjection,
   EntryStatus,
@@ -16,6 +17,7 @@ import {
 } from '../utils/format';
 import { tierLabel } from '../utils/engine';
 import { entryTypeToBadgeKind, getTierCellStyle, TagChevronSwatch, TypeBadge } from './TypeBadge';
+import { SwipeableEntryRow } from './SwipeableEntryRow';
 
 interface DayDetailSheetProps {
   day: DayProjection | null;
@@ -25,6 +27,8 @@ interface DayDetailSheetProps {
   onAddOnDay: (date: string, type: EntryType) => void;
   onEditEntry: (entry: ExpandedEntry) => void;
   onToggleStatus: (sourceId: string, occIndex: number, currentStatus: EntryStatus) => void;
+  onDeleteSingleOccurrence: (sourceId: string, occIndex: number) => void;
+  onDeleteThisAndFuture: (sourceId: string, occIndex: number, originalDate: string) => void;
 }
 
 export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
@@ -35,9 +39,22 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
   onAddOnDay,
   onEditEntry,
   onToggleStatus,
+  onDeleteSingleOccurrence,
+  onDeleteThisAndFuture,
 }) => {
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState<ExpandedEntry | null>(null);
+
   if (!day) return null;
   const tagMap = new Map(tags.map((t) => [t.id, t]));
+  const hasSwipeableEntries = day.entries.some((entry) => !entry.isCardGenerated);
+
+  const handleSwipeDelete = (entry: ExpandedEntry) => {
+    if (entry.recurrenceMode === 'unica') {
+      onDeleteSingleOccurrence(entry.sourceId, entry.occurrenceIndex);
+    } else {
+      setPendingDeleteEntry(entry);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px] md:items-center md:p-4">
@@ -103,87 +120,114 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-[var(--border-hairline)]">
-              {day.entries.map((entry) => {
-                const isPaid = entry.status === 'pago';
-                const freqLabel = getFrequencyLabel(
-                  entry.frequency,
-                  entry.recurrenceMode,
-                  entry.occurrenceIndex,
-                  entry.totalInstallments
-                );
-                return (
-                  <li key={entry.instanceId} className="flex items-center gap-2.5 py-3">
-                    {!entry.isCardGenerated ? (
-                      <button
-                        type="button"
-                        onClick={() => onToggleStatus(entry.sourceId, entry.occurrenceIndex, entry.status)}
-                        aria-label={`Marcar "${entry.title}" como ${isPaid ? 'previsto' : 'pago'}`}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)]"
+            <>
+              <ul className="divide-y divide-[var(--border-hairline)]">
+                {day.entries.map((entry) => {
+                  const isPaid = entry.status === 'pago';
+                  const canSwipe = !entry.isCardGenerated;
+                  const rightSwipeLabel = isPaid
+                    ? 'Previsto'
+                    : entry.type === 'entrada'
+                      ? 'Recebido'
+                      : 'Pago';
+                  const freqLabel = getFrequencyLabel(
+                    entry.frequency,
+                    entry.recurrenceMode,
+                    entry.occurrenceIndex,
+                    entry.totalInstallments
+                  );
+                  return (
+                    <li key={entry.instanceId} className="py-1">
+                      <SwipeableEntryRow
+                        canToggleStatus={canSwipe}
+                        canDelete={canSwipe}
+                        rightLabel={rightSwipeLabel}
+                        leftLabel="Excluir"
+                        onSwipeRight={() =>
+                          onToggleStatus(entry.sourceId, entry.occurrenceIndex, entry.status)
+                        }
+                        onSwipeLeft={() => handleSwipeDelete(entry)}
                       >
-                        {isPaid ? (
-                          <CheckCircle2 className="h-5 w-5 text-[var(--status-green)]" />
-                        ) : (
-                          <Circle className="h-5 w-5" />
-                        )}
-                      </button>
-                    ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-                        <TypeBadge kind="cartao" size="sm" />
-                      </div>
-                    )}
+                        <div className="flex items-center gap-2.5 py-2">
+                          {!entry.isCardGenerated ? (
+                            <button
+                              type="button"
+                              onClick={() => onToggleStatus(entry.sourceId, entry.occurrenceIndex, entry.status)}
+                              aria-label={`Marcar "${entry.title}" como ${isPaid ? 'previsto' : 'pago'}`}
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)]"
+                            >
+                              {isPaid ? (
+                                <CheckCircle2 className="h-5 w-5 text-[var(--status-green)]" />
+                              ) : (
+                                <Circle className="h-5 w-5" />
+                              )}
+                            </button>
+                          ) : (
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+                              <TypeBadge kind="cartao" size="sm" />
+                            </div>
+                          )}
 
-                    <button
-                      type="button"
-                      onClick={() => onEditEntry(entry)}
-                      className="flex min-w-0 flex-1 flex-col text-left"
-                    >
-                      <div className="flex items-center gap-2">
-                        {!entry.isCardGenerated && (
-                          <TypeBadge
-                            kind={entryTypeToBadgeKind(entry.type, entry.reconciliationDelta)}
-                            size="xs"
-                          />
-                        )}
-                        <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                          {entry.title}
-                        </span>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => onEditEntry(entry)}
+                            className="flex min-w-0 flex-1 flex-col text-left"
+                          >
+                            <div className="flex items-center gap-2">
+                              {!entry.isCardGenerated && (
+                                <TypeBadge
+                                  kind={entryTypeToBadgeKind(entry.type, entry.reconciliationDelta)}
+                                  size="xs"
+                                />
+                              )}
+                              <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                                {entry.title}
+                              </span>
+                            </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-secondary)]">
-                        <span>{isPaid ? (entry.type === 'entrada' ? 'Recebido' : 'Pago') : 'Previsto'}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{freqLabel}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>criado em {formatDayMonth(entry.createdAt)}</span>
-                        {entry.tagIds.map((tid) => {
-                          const tag = tagMap.get(tid);
-                          if (!tag) return null;
-                          return (
-                            <span key={tid} className="inline-flex items-center gap-1 text-[var(--text-primary)]">
-                              <TagChevronSwatch color={tag.color} className="h-2.5 w-3" />
-                              {tag.name}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </button>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-secondary)]">
+                              <span>{isPaid ? (entry.type === 'entrada' ? 'Recebido' : 'Pago') : 'Previsto'}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{freqLabel}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>criado em {formatDayMonth(entry.createdAt)}</span>
+                              {entry.tagIds.map((tid) => {
+                                const tag = tagMap.get(tid);
+                                if (!tag) return null;
+                                return (
+                                  <span key={tid} className="inline-flex items-center gap-1 text-[var(--text-primary)]">
+                                    <TagChevronSwatch color={tag.color} className="h-2.5 w-3" />
+                                    {tag.name}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </button>
 
-                    <span
-                      className={`shrink-0 text-sm font-bold tabular-nums ${
-                        entry.type === 'entrada' || (entry.type === 'conciliacao' && (entry.reconciliationDelta ?? 0) >= 0)
-                          ? 'text-[var(--type-entrada)]'
-                          : entry.type === 'economia'
-                            ? 'text-[var(--type-economia)]'
-                            : 'text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {formatBRL(Math.abs(entry.amount), privacy)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+                          <span
+                            className={`shrink-0 text-sm font-bold tabular-nums ${
+                              entry.type === 'entrada' || (entry.type === 'conciliacao' && (entry.reconciliationDelta ?? 0) >= 0)
+                                ? 'text-[var(--type-entrada)]'
+                                : entry.type === 'economia'
+                                  ? 'text-[var(--type-economia)]'
+                                  : 'text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {formatBRL(Math.abs(entry.amount), privacy)}
+                          </span>
+                        </div>
+                      </SwipeableEntryRow>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {hasSwipeableEntries && (
+                <p className="mt-2.5 text-center text-[11px] text-[var(--text-muted)]">
+                  Dica: arraste um lançamento para marcar como pago ou excluir
+                </p>
+              )}
+            </>
           )}
         </div>
 
@@ -214,7 +258,86 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
             <span>Outro</span>
           </button>
         </div>
+
+        {/* Recurring delete scope mini-modal (portaled to body above sheets & toasts) */}
+        {pendingDeleteEntry &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] md:items-center md:p-4">
+              <div
+                className="absolute inset-0"
+                onClick={() => setPendingDeleteEntry(null)}
+                aria-hidden="true"
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Excluir lançamento recorrente"
+                className="animate-sheet-up pb-safe relative z-10 flex w-full max-w-sm flex-col gap-3 rounded-t-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl md:rounded-2xl md:pb-5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[var(--type-saida)]">
+                    <Trash2 className="h-4 w-4 shrink-0" />
+                    <h3 className="text-[15px] font-bold text-[var(--text-primary)]">
+                      Excluir lançamento recorrente
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteEntry(null)}
+                    aria-label="Cancelar exclusão"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Como deseja excluir <strong className="text-[var(--text-primary)]">{pendingDeleteEntry.title}</strong>?
+                </p>
+
+                <div className="flex flex-col gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteSingleOccurrence(
+                        pendingDeleteEntry.sourceId,
+                        pendingDeleteEntry.occurrenceIndex
+                      );
+                      setPendingDeleteEntry(null);
+                    }}
+                    className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                  >
+                    Somente este lançamento
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteThisAndFuture(
+                        pendingDeleteEntry.sourceId,
+                        pendingDeleteEntry.occurrenceIndex,
+                        pendingDeleteEntry.originalDate
+                      );
+                      setPendingDeleteEntry(null);
+                    }}
+                    className="min-h-[44px] w-full rounded-xl bg-[var(--type-saida)] px-4 text-xs font-semibold text-white hover:opacity-90"
+                  >
+                    Este e os próximos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDeleteEntry(null)}
+                    className="min-h-[40px] w-full rounded-xl px-4 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
       </div>
     </div>
   );
 };
+

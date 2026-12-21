@@ -20,10 +20,17 @@ import {
 } from '../utils/format';
 import { buildWidgetSnapshot, computeMonthRange } from '../utils/engine';
 import {
+  buildNotificationSchedule,
+  normalizeNotificationSettings,
+} from '../utils/notifications';
+import {
+  cancelNativeNotifications,
   configureNativeStatusBar,
+  syncNativeNotifications,
   syncWidgetSnapshotToNative,
   WIDGET_SNAPSHOT_STORAGE_KEY,
 } from '../native/widgetBridge';
+import { setHapticsEnabled, triggerHaptic } from '../native/haptics';
 
 export interface ToastItem {
   id: string;
@@ -61,7 +68,12 @@ export function useFinanceStore() {
     void configureNativeStatusBar(realState.settings.theme);
   }, [realState.settings.theme]);
 
-  // Persist real state & expose compact widget snapshot in localStorage + native Android bridge
+  // Sync native haptics user preference
+  useEffect(() => {
+    setHapticsEnabled(realState.settings.hapticsEnabled ?? true);
+  }, [realState.settings.hapticsEnabled]);
+
+  // Persist real state & expose compact widget snapshot + smart notifications to native Android bridge
   useEffect(() => {
     financeRepository.save(realState);
     try {
@@ -71,6 +83,18 @@ export function useFinanceStore() {
       void syncWidgetSnapshotToNative(json);
     } catch {
       // Ignore storage errors
+    }
+
+    try {
+      const notifSettings = normalizeNotificationSettings(realState.settings.notifications);
+      if (notifSettings.enabled) {
+        const schedule = buildNotificationSchedule(realState, todayStr);
+        void syncNativeNotifications(schedule);
+      } else {
+        void cancelNativeNotifications();
+      }
+    } catch {
+      // Ignore notification scheduling errors
     }
   }, [realState, todayStr]);
 
@@ -156,6 +180,7 @@ export function useFinanceStore() {
         true,
         `Lançamento "${created.title}" adicionado.`
       );
+      triggerHaptic('success');
       return created;
     },
     [mutateState, todayStr]
@@ -181,6 +206,7 @@ export function useFinanceStore() {
         true,
         'Ocorrência atualizada.'
       );
+      triggerHaptic('success');
     },
     [mutateState]
   );
@@ -244,6 +270,7 @@ export function useFinanceStore() {
         true,
         'Série atualizada deste lançamento em diante.'
       );
+      triggerHaptic('success');
     },
     [mutateState, todayStr]
   );
@@ -449,6 +476,7 @@ export function useFinanceStore() {
         true,
         `Compra "${purchase.title}" lançada no cartão.`
       );
+      triggerHaptic('success');
     },
     [mutateState, todayStr]
   );
@@ -657,6 +685,12 @@ export function useFinanceStore() {
         thresholds: patch.thresholds
           ? { ...prev.settings.thresholds, ...patch.thresholds }
           : prev.settings.thresholds,
+        notifications: patch.notifications
+          ? normalizeNotificationSettings({
+              ...prev.settings.notifications,
+              ...patch.notifications,
+            })
+          : prev.settings.notifications,
       },
     }));
   }, []);

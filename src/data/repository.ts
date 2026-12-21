@@ -1,5 +1,5 @@
 import type { FinanceState } from '../types/finance';
-import { createEmptyState } from './seed';
+import { createEmptyState, DEFAULT_NOTIFICATION_SETTINGS } from './seed';
 
 const STORAGE_KEY = 'horizonte_saldos_state_v3';
 
@@ -15,6 +15,33 @@ export interface FinanceRepository {
   importJSON(json: string): FinanceState;
 }
 
+function normalizeState(parsed: Partial<FinanceState>, fallback: FinanceState): FinanceState {
+  return {
+    ...fallback,
+    ...parsed,
+    tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+    cards: Array.isArray(parsed.cards) ? parsed.cards : [],
+    cardPurchases: Array.isArray(parsed.cardPurchases) ? parsed.cardPurchases : [],
+    entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+    goals: Array.isArray(parsed.goals) ? parsed.goals : [],
+    debts: Array.isArray(parsed.debts) ? parsed.debts : [],
+    scenarios: Array.isArray(parsed.scenarios) ? parsed.scenarios : [],
+    settings: {
+      ...fallback.settings,
+      ...(parsed.settings ?? {}),
+      thresholds: {
+        ...fallback.settings.thresholds,
+        ...(parsed.settings?.thresholds ?? {}),
+      },
+      notifications: {
+        ...DEFAULT_NOTIFICATION_SETTINGS,
+        ...(parsed.settings?.notifications ?? {}),
+      },
+      hapticsEnabled: parsed.settings?.hapticsEnabled ?? true,
+    },
+  };
+}
+
 class LocalStorageFinanceRepository implements FinanceRepository {
   load(): FinanceState {
     const empty = createEmptyState();
@@ -25,25 +52,7 @@ class LocalStorageFinanceRepository implements FinanceRepository {
       if (!parsed || typeof parsed !== 'object' || !parsed.settings || !Array.isArray(parsed.entries)) {
         return empty;
       }
-      return {
-        ...empty,
-        ...parsed,
-        tags: Array.isArray(parsed.tags) ? parsed.tags : [],
-        cards: Array.isArray(parsed.cards) ? parsed.cards : [],
-        cardPurchases: Array.isArray(parsed.cardPurchases) ? parsed.cardPurchases : [],
-        entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-        goals: Array.isArray(parsed.goals) ? parsed.goals : [],
-        debts: Array.isArray(parsed.debts) ? parsed.debts : [],
-        scenarios: Array.isArray(parsed.scenarios) ? parsed.scenarios : [],
-        settings: {
-          ...empty.settings,
-          ...parsed.settings,
-          thresholds: {
-            ...empty.settings.thresholds,
-            ...(parsed.settings.thresholds ?? {}),
-          },
-        },
-      };
+      return normalizeState(parsed, empty);
     } catch {
       return empty;
     }
@@ -68,12 +77,13 @@ class LocalStorageFinanceRepository implements FinanceRepository {
   }
 
   importJSON(json: string): FinanceState {
-    const parsed = JSON.parse(json) as FinanceState;
+    const parsed = JSON.parse(json) as Partial<FinanceState>;
     if (!parsed || !Array.isArray(parsed.entries) || !parsed.settings) {
       throw new Error('Arquivo de backup inválido.');
     }
-    this.save(parsed);
-    return parsed;
+    const normalized = normalizeState(parsed, createEmptyState());
+    this.save(normalized);
+    return normalized;
   }
 }
 

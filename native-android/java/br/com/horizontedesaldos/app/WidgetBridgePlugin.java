@@ -4,16 +4,25 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import androidx.activity.result.ActivityResult;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -23,10 +32,19 @@ import java.nio.charset.StandardCharsets;
 /**
  * Capacitor plugin bridging localStorage["horizonte_widget_snapshot"]
  * to Android SharedPreferences and immediately refreshing ALL 4 AppWidgetProviders.
- * Also delivers cold-start and warm shortcut/widget commands (with optional date) to the WebView,
- * and exposes native SAF file saving (ACTION_CREATE_DOCUMENT) and sharing (FileProvider).
+ * Also delivers cold-start and warm shortcut/widget/notification commands (with optional date),
+ * exposes native SAF file saving (ACTION_CREATE_DOCUMENT) and sharing (FileProvider),
+ * and manages smart local Android notifications without external dependencies.
  */
-@CapacitorPlugin(name = "WidgetBridge")
+@CapacitorPlugin(
+    name = "WidgetBridge",
+    permissions = {
+        @Permission(
+            alias = "notifications",
+            strings = { "android.permission.POST_NOTIFICATIONS" }
+        )
+    }
+)
 public class WidgetBridgePlugin extends Plugin {
     public static final String PREFS_NAME = "HorizonteWidgetPrefs";
     public static final String KEY_SNAPSHOT_JSON = "snapshot_json";
@@ -240,6 +258,119 @@ public class WidgetBridgePlugin extends Plugin {
             }
             call.reject("Erro ao compartilhar arquivo: " + fpError.getMessage(), fpError);
         }
+    }
+
+    @PluginMethod
+    public void checkNotificationPermission(PluginCall call) {
+        NotificationScheduler.ensureChannels(getContext());
+        call.resolve(buildNotificationPermissionResult());
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        NotificationScheduler.ensureChannels(getContext());
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            call.resolve(buildNotificationPermissionResult());
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "handleNotificationPermissionResult");
+    }
+
+    @PermissionCallback
+    private void handleNotificationPermissionResult(PluginCall call) {
+        NotificationScheduler.ensureChannels(getContext());
+        call.resolve(buildNotificationPermissionResult());
+    }
+
+    @PluginMethod
+    public void scheduleNotifications(PluginCall call) {
+        String itemsJson = call.getString("itemsJson", "[]");
+        int scheduled = NotificationScheduler.scheduleAll(getContext(), itemsJson);
+        JSObject res = new JSObject();
+        res.put("scheduled", scheduled);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void cancelAllNotifications(PluginCall call) {
+        NotificationScheduler.cancelAll(getContext());
+        JSObject res = new JSObject();
+        res.put("cancelled", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void sendTestNotification(PluginCall call) {
+        boolean sent = NotificationScheduler.showTestNotification(getContext());
+        JSObject res = new JSObject();
+        res.put("sent", sent);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void triggerHaptic(PluginCall call) {
+        String rawStyle = call.getString("style", "light");
+        final String style = rawStyle != null ? rawStyle.trim().toLowerCase() : "light";
+
+        final int feedbackConstant;
+        switch (style) {
+            case "medium":
+                feedbackConstant = HapticFeedbackConstants.KEYBOARD_TAP;
+                break;
+            case "success":
+                feedbackConstant = Build.VERSION.SDK_INT >= 30
+                    ? HapticFeedbackConstants.CONFIRM
+                    : HapticFeedbackConstants.VIRTUAL_KEY;
+                break;
+            case "warning":
+                feedbackConstant = Build.VERSION.SDK_INT >= 30
+                    ? HapticFeedbackConstants.REJECT
+                    : HapticFeedbackConstants.LONG_PRESS;
+                break;
+            case "light":
+            default:
+                feedbackConstant = HapticFeedbackConstants.CLOCK_TICK;
+                break;
+        }
+
+        try {
+            if (getBridge() != null) {
+                getBridge().executeOnMainThread(() -> {
+                    try {
+                        View webView = getBridge() != null ? getBridge().getWebView() : null;
+                        if (webView != null) {
+                            webView.performHapticFeedback(feedbackConstant);
+                        }
+                    } catch (Exception ignored) {
+                        // Never crash if haptic hardware is unavailable
+                    }
+                });
+            }
+        } catch (Exception ignored) {
+            // Never fail the plugin call
+        }
+
+        call.resolve();
+    }
+
+    private JSObject buildNotificationPermissionResult() {
+        Context context = getContext();
+        boolean systemEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled();
+        JSObject res = new JSObject();
+        if (Build.VERSION.SDK_INT >= 33) {
+            boolean runtimeGranted =
+                ContextCompat.checkSelfPermission(context, "android.permission.POST_NOTIFICATIONS")
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean granted = runtimeGranted && systemEnabled;
+            res.put("granted", granted);
+            res.put("systemEnabled", systemEnabled);
+            res.put("status", granted ? "granted" : (runtimeGranted ? "denied" : "prompt"));
+        } else {
+            res.put("granted", systemEnabled);
+            res.put("systemEnabled", systemEnabled);
+            res.put("status", systemEnabled ? "granted" : "denied");
+        }
+        return res;
     }
 
     private static byte[] decodePayloadBytes(String contentText, String contentBase64) {

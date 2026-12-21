@@ -2,7 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Pencil, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ExpandedEntry, MonthSummary, TagItem } from '../types/finance';
-import { formatBRL, formatDateBR } from '../utils/format';
+import { formatBRL, formatDateBR, maskCurrencyInput, parseBRLInput } from '../utils/format';
+import {
+  computeBudgetOverview,
+  computeTagBudgetInfo,
+  getBudgetStatusColor,
+  isExpenseEntryForBudget,
+} from '../utils/smartHelpers';
 import { entryTypeToBadgeKind, TagChevronSwatch, TypeBadge } from './TypeBadge';
 
 const PASTEL_PALETTE = [
@@ -50,6 +56,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🏷️');
   const [color, setColor] = useState(PASTEL_PALETTE[0]);
+  const [monthlyBudgetStr, setMonthlyBudgetStr] = useState('');
 
   const sourceEntries = useMemo(() => {
     const months = period === 'mes' ? [currentMonth] : yearMonths;
@@ -57,11 +64,16 @@ export const TagsView: React.FC<TagsViewProps> = ({
   }, [period, currentMonth, yearMonths]);
 
   const tagStats = useMemo(() => {
-    const map = new Map<string, { total: number; items: ExpandedEntry[] }>();
+    const map = new Map<string, { total: number; expenseTotal: number; items: ExpandedEntry[] }>();
     for (const entry of sourceEntries) {
+      const isExpense = isExpenseEntryForBudget(entry);
+      const absAmount = Math.abs(entry.amount);
       for (const tid of entry.tagIds) {
-        const curr = map.get(tid) ?? { total: 0, items: [] };
-        curr.total += Math.abs(entry.amount);
+        const curr = map.get(tid) ?? { total: 0, expenseTotal: 0, items: [] };
+        curr.total += absAmount;
+        if (isExpense) {
+          curr.expenseTotal += absAmount;
+        }
         curr.items.push(entry);
         map.set(tid, curr);
       }
@@ -69,16 +81,36 @@ export const TagsView: React.FC<TagsViewProps> = ({
     return map;
   }, [sourceEntries]);
 
+  const expenseSpentByTagId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const [tid, stats] of tagStats.entries()) {
+      map.set(tid, stats.expenseTotal);
+    }
+    return map;
+  }, [tagStats]);
+
+  const budgetOverview = useMemo(
+    () => computeBudgetOverview(tags, expenseSpentByTagId, period),
+    [tags, expenseSpentByTagId, period]
+  );
+
   const filteredTags = useMemo(() => {
     const q = query.trim().toLowerCase();
     return tags
       .filter((t) => !q || t.name.toLowerCase().includes(q) || t.emoji.includes(q))
-      .map((t) => ({
-        tag: t,
-        total: tagStats.get(t.id)?.total ?? 0,
-        items: tagStats.get(t.id)?.items ?? [],
-      }));
-  }, [tags, query, tagStats]);
+      .map((t) => {
+        const stats = tagStats.get(t.id);
+        const total = stats?.total ?? 0;
+        const expenseTotal = stats?.expenseTotal ?? 0;
+        return {
+          tag: t,
+          total,
+          expenseTotal,
+          budgetInfo: computeTagBudgetInfo(t, expenseTotal, period),
+          items: stats?.items ?? [],
+        };
+      });
+  }, [tags, query, tagStats, period]);
 
   const chartData = useMemo(
     () =>
@@ -99,6 +131,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
     setName('');
     setEmoji('🏷️');
     setColor(PASTEL_PALETTE[tags.length % PASTEL_PALETTE.length]);
+    setMonthlyBudgetStr('');
     setModalOpen(true);
   };
 
@@ -107,16 +140,33 @@ export const TagsView: React.FC<TagsViewProps> = ({
     setName(t.name);
     setEmoji(t.emoji);
     setColor(t.color);
+    setMonthlyBudgetStr(
+      typeof t.monthlyBudget === 'number' && t.monthlyBudget > 0
+        ? maskCurrencyInput(Math.round(t.monthlyBudget * 100).toString())
+        : ''
+    );
     setModalOpen(true);
   };
 
   const handleSaveTag = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const parsedBudget = parseBRLInput(monthlyBudgetStr);
+    const monthlyBudget = parsedBudget > 0 ? parsedBudget : undefined;
     if (editingTag) {
-      onUpdateTag(editingTag.id, { name: name.trim(), emoji: emoji.trim() || '🏷️', color });
+      onUpdateTag(editingTag.id, {
+        name: name.trim(),
+        emoji: emoji.trim() || '🏷️',
+        color,
+        monthlyBudget,
+      });
     } else {
-      onAddTag({ name: name.trim(), emoji: emoji.trim() || '🏷️', color });
+      onAddTag({
+        name: name.trim(),
+        emoji: emoji.trim() || '🏷️',
+        color,
+        monthlyBudget,
+      });
     }
     setModalOpen(false);
   };
@@ -177,6 +227,69 @@ export const TagsView: React.FC<TagsViewProps> = ({
         </div>
       </div>
 
+      {/* Compact Budget Summary Card when at least 1 tag has a budget */}
+      {budgetOverview.budgetedCount > 0 && (
+        <section
+          aria-label="Resumo dos orçamentos"
+          className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 px-4 py-3.5 md:border-x"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
+                Resumo dos orçamentos
+              </h3>
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {period === 'ano' ? 'anual' : 'mês atual'}
+              </span>
+            </div>
+            <div className="text-[12.5px] font-semibold tabular-nums text-[var(--text-primary)]">
+              <span>{formatBRL(budgetOverview.totalSpent, privacy)}</span>
+              <span className="mx-1 font-normal text-[var(--text-muted)]">/</span>
+              <span className="text-[var(--text-secondary)]">
+                {formatBRL(budgetOverview.totalLimit, privacy)}
+              </span>
+              <span
+                className="ml-1.5 font-bold"
+                style={{ color: getBudgetStatusColor(budgetOverview.status) }}
+              >
+                ({budgetOverview.pct}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+            <div
+              className="h-full rounded-full transition-all duration-200"
+              style={{
+                width: `${budgetOverview.barWidthPct}%`,
+                backgroundColor: getBudgetStatusColor(budgetOverview.status),
+              }}
+            />
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+            {budgetOverview.exceededCount > 0 && (
+              <span className="inline-flex items-center rounded-md bg-[var(--status-danger-bg)] px-2 py-0.5 text-[var(--status-danger-text)]">
+                {budgetOverview.exceededCount}{' '}
+                {budgetOverview.exceededCount === 1 ? 'estourada' : 'estouradas'} (&gt;100%)
+              </span>
+            )}
+            {budgetOverview.warningCount > 0 && (
+              <span className="inline-flex items-center rounded-md bg-[var(--status-yellow-bg)] px-2 py-0.5 text-[var(--status-yellow-text)]">
+                {budgetOverview.warningCount} em atenção (≥80%)
+              </span>
+            )}
+            {budgetOverview.exceededCount === 0 && budgetOverview.warningCount === 0 && (
+              <span className="inline-flex items-center rounded-md bg-[var(--status-green-bg)] px-2 py-0.5 text-[var(--status-green-text)]">
+                {budgetOverview.budgetedCount === 1
+                  ? '1 tag dentro do limite'
+                  : `${budgetOverview.budgetedCount} tags dentro do limite`}
+              </span>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Filter input matching screenshot 3 */}
       <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 md:border-x">
         <Search className="h-4 w-4 text-[var(--text-muted)]" />
@@ -218,36 +331,69 @@ export const TagsView: React.FC<TagsViewProps> = ({
           </div>
         ) : (
           <ul className="divide-y divide-[var(--border-hairline)]">
-            {filteredTags.map(({ tag, total }) => (
-              <li key={tag.id} className="flex min-h-[54px] items-center justify-between px-4 transition-colors hover:bg-[var(--bg-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => (editMode ? openEditTag(tag) : setSelectedTag(tag))}
-                  className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
+            {filteredTags.map(({ tag, total, budgetInfo }) => {
+              const statusColor = budgetInfo ? getBudgetStatusColor(budgetInfo.status) : undefined;
+              return (
+                <li
+                  key={tag.id}
+                  className="flex min-h-[54px] items-center justify-between gap-2 px-4 transition-colors hover:bg-[var(--bg-subtle)]"
                 >
-                  <TagChevronSwatch color={tag.color} className="h-4 w-5" />
-                  <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
-                    {tag.emoji} {tag.name}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => (editMode ? openEditTag(tag) : setSelectedTag(tag))}
+                    className="flex min-w-0 flex-1 flex-col py-3 text-left"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <TagChevronSwatch color={tag.color} className="h-4 w-5 shrink-0" />
+                        <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
+                          {tag.emoji} {tag.name}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-[14px] font-medium tabular-nums text-[var(--text-primary)]">
+                        {formatBRL(total, privacy)}
+                      </span>
+                    </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-[14px] font-medium tabular-nums text-[var(--text-primary)]">
-                    {formatBRL(total, privacy)}
-                  </span>
+                    {budgetInfo && (
+                      <div className="mt-2 pl-8">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                          <div
+                            className="h-full rounded-full transition-all duration-200"
+                            style={{
+                              width: `${budgetInfo.barWidthPct}%`,
+                              backgroundColor: statusColor,
+                            }}
+                          />
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums">
+                          <span className="text-[var(--text-secondary)]">
+                            {formatBRL(budgetInfo.spent, privacy)} / {formatBRL(budgetInfo.limit, privacy)} ({budgetInfo.pct}%)
+                            {budgetInfo.isAnnual ? ' · anual' : ''}
+                          </span>
+                          <span className="font-semibold" style={{ color: statusColor }}>
+                            {budgetInfo.remaining >= 0
+                              ? `Restam ${formatBRL(budgetInfo.remaining, privacy)}`
+                              : `Estourou ${formatBRL(Math.abs(budgetInfo.remaining), privacy)}`}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </button>
+
                   {editMode && (
                     <button
                       type="button"
                       onClick={() => onDeleteTag(tag.id)}
                       aria-label={`Excluir tag ${tag.name}`}
-                      className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--type-saida)] hover:bg-[var(--status-danger-bg)]"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--type-saida)] hover:bg-[var(--status-danger-bg)]"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   )}
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -256,7 +402,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
       {chartData.length > 0 && (
         <section className="mt-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
           <h3 className="mb-3 text-[13px] font-medium lowercase text-[var(--text-secondary)]">
-            distribuição por tag ({period === 'mes' ? 'mês atual' : 'ano'}) — sem limites rígidos
+            distribuição por tag ({period === 'mes' ? 'mês atual' : 'ano'})
           </h3>
           <div className="h-[220px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -336,6 +482,40 @@ export const TagsView: React.FC<TagsViewProps> = ({
                     autoFocus
                   />
                 </label>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="tag-monthly-budget"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
+                >
+                  Orçamento mensal (R$)
+                </label>
+                <div className="flex min-h-[42px] items-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 focus-within:border-[var(--accent-primary)]">
+                  <span className="mr-1.5 text-xs font-semibold text-[var(--text-secondary)]">R$</span>
+                  <input
+                    id="tag-monthly-budget"
+                    type="text"
+                    inputMode="decimal"
+                    value={monthlyBudgetStr}
+                    onChange={(e) => setMonthlyBudgetStr(maskCurrencyInput(e.target.value))}
+                    placeholder="Sem limite"
+                    className="w-full bg-transparent text-sm font-medium tabular-nums text-[var(--text-primary)] outline-none placeholder:font-normal placeholder:text-[var(--text-muted)]"
+                  />
+                  {monthlyBudgetStr && (
+                    <button
+                      type="button"
+                      onClick={() => setMonthlyBudgetStr('')}
+                      aria-label="Remover orçamento mensal"
+                      className="ml-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                  Deixe vazio para acompanhar sem teto
+                </p>
               </div>
 
               <div>

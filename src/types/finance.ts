@@ -44,6 +44,7 @@ export interface TagItem {
   emoji: string;
   color: string; // Hex pastel swatch
   createdAt: string; // ISO date
+  monthlyBudget?: number; // Optional monthly expense budget in BRL (undefined or <= 0 means unlimited)
 }
 
 export interface EntryOverride {
@@ -159,6 +160,33 @@ export interface ThresholdSettings {
   greenDeepLimit: number; // e.g. 2500
 }
 
+export interface NotificationSettings {
+  enabled: boolean;
+  billReminders: boolean;
+  billDaysBefore: 0 | 1 | 2;
+  morningHour: number; // 6..12
+  dailyCheckIn: boolean;
+  eveningHour: number; // 17..23
+  trafficLightAlert: boolean;
+}
+
+export type NotificationChannelId =
+  | 'horizonte_contas'
+  | 'horizonte_diario'
+  | 'horizonte_semaforo';
+
+export interface ScheduledNotificationItem {
+  id: number;
+  kind: 'bill' | 'checkin' | 'traffic_light';
+  channelId: NotificationChannelId;
+  title: string;
+  body: string;
+  triggerAtMs: number;
+  isoDate: string; // Trigger date YYYY-MM-DD
+  action: string; // Deep-link shortcut action token
+  targetDate?: string; // Target YYYY-MM-DD date to focus/open
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   initialBalance: number; // Starting free account balance on anchorDate
@@ -169,6 +197,8 @@ export interface AppSettings {
   cardMode: CardMode;
   thresholds: ThresholdSettings;
   privacyMode: boolean; // Hides R$ values in Retrospectiva / optional global toggle
+  notifications?: NotificationSettings;
+  hapticsEnabled?: boolean; // Native tactile feedback on Android (default true)
 }
 
 export interface WhatIfScenario {

@@ -147,6 +147,10 @@ export default function App() {
         case 'hoje':
           focusDateOnSaldos();
           break;
+        case 'ver_dia':
+          focusDateOnSaldos();
+          setSelectedDayDate(targetDate);
+          break;
         case 'totais':
           setActiveTab('totais');
           setMenuModule('hub');
@@ -171,6 +175,7 @@ export default function App() {
         normalized === 'add' ||
         normalized === 'today' ||
         normalized === 'hoje' ||
+        normalized === 'ver_dia' ||
         normalized === 'diario' ||
         normalized === 'totais' ||
         normalized === 'lancar_entrada' ||
@@ -970,6 +975,8 @@ export default function App() {
         tags={state.tags}
         cards={state.cards}
         cardMode={state.settings.cardMode}
+        historyEntries={state.entries}
+        historyPurchases={state.cardPurchases}
         onSaveNew={(payload) => store.addEntry(payload)}
         onSaveEdit={(scope, entry, payload) => {
           if (scope === 'single') {
@@ -1020,6 +1027,8 @@ export default function App() {
           handleOpenEdit(entry);
         }}
         onToggleStatus={store.toggleEntryStatus}
+        onDeleteSingleOccurrence={store.deleteEntrySingleOccurrence}
+        onDeleteThisAndFuture={store.deleteEntryThisAndFuture}
       />
 
       <HorizonteModal

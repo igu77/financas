@@ -94,6 +94,23 @@ function patchAndroidManifest() {
   let xml = fs.readFileSync(MANIFEST_PATH, 'utf8');
   let changed = false;
 
+  // 0. Ensure notification & boot permissions at <manifest> level (before <application>)
+  const requiredPermissions = [
+    'android.permission.POST_NOTIFICATIONS',
+    'android.permission.RECEIVE_BOOT_COMPLETED',
+  ];
+  for (const perm of requiredPermissions) {
+    if (!xml.includes(`android:name="${perm}"`)) {
+      const appTagIndex = xml.indexOf('<application');
+      if (appTagIndex === -1) {
+        throw new Error('Could not locate <application> in AndroidManifest.xml');
+      }
+      const permLine = `    <uses-permission android:name="${perm}" />\n\n    `;
+      xml = xml.slice(0, appTagIndex) + permLine + xml.slice(appTagIndex);
+      changed = true;
+    }
+  }
+
   // 1. Ensure MainActivity uses launchMode="singleTask"
   const mainActivityTagRegex = /<activity\b[^>]*android:name="\.MainActivity"[^>]*>/;
   const activityMatch = xml.match(mainActivityTagRegex);
@@ -213,10 +230,33 @@ function patchAndroidManifest() {
     changed = true;
   }
 
+  // 5. Ensure NotificationReceiver (local alarms + reboot/time-change rescheduling) inside <application>
+  if (!xml.includes('android:name=".NotificationReceiver"')) {
+    const appCloseIndex = xml.lastIndexOf('</application>');
+    if (appCloseIndex === -1) {
+      throw new Error('Could not locate </application> in AndroidManifest.xml');
+    }
+
+    const notificationReceiverBlock =
+      `\n        <receiver\n` +
+      `            android:name=".NotificationReceiver"\n` +
+      `            android:exported="false">\n` +
+      `            <intent-filter>\n` +
+      `                <action android:name="android.intent.action.BOOT_COMPLETED" />\n` +
+      `                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n` +
+      `                <action android:name="android.intent.action.TIME_SET" />\n` +
+      `                <action android:name="android.intent.action.TIMEZONE_CHANGED" />\n` +
+      `            </intent-filter>\n` +
+      `        </receiver>\n\n    `;
+
+    xml = xml.slice(0, appCloseIndex) + notificationReceiverBlock + xml.slice(appCloseIndex);
+    changed = true;
+  }
+
   if (changed) {
     fs.writeFileSync(MANIFEST_PATH, xml, 'utf8');
     console.log(
-      '[apply-android-native] Patched AndroidManifest.xml (singleTask, shortcuts, deep-link, 4 widget receivers, WidgetConfigActivity).'
+      '[apply-android-native] Patched AndroidManifest.xml (permissions, singleTask, shortcuts, deep-link, 4 widget receivers, WidgetConfigActivity, NotificationReceiver).'
     );
   } else {
     console.log('[apply-android-native] AndroidManifest.xml already up to date.');

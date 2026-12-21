@@ -1,19 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import type {
+  CardPurchase,
   CreditCard,
   EntryStatus,
   EntryType,
   ExpandedEntry,
+  FinanceEntry,
   RecurrenceFrequency,
   RecurrenceMode,
   TagItem,
 } from '../types/finance';
 import {
+  formatBRL,
   formatDateBR,
   maskCurrencyInput,
   parseBRLInput,
 } from '../utils/format';
+import {
+  buildSmartSuggestions,
+  filterAutocompleteSuggestions,
+  formatCompactChipBRL,
+  selectFrequentChips,
+  type SmartSuggestionPattern,
+} from '../utils/smartHelpers';
 import { entryTypeToBadgeKind, TagChevronSwatch, TypeBadge } from './TypeBadge';
 import { AppSelect, type AppSelectOption } from './AppSelect';
 import { AppDatePicker } from './AppDatePicker';
@@ -46,6 +56,8 @@ interface EntrySheetProps {
   tags: TagItem[];
   cards: CreditCard[];
   cardMode: 'simplificado' | 'completo';
+  historyEntries?: FinanceEntry[];
+  historyPurchases?: CardPurchase[];
   onSaveNew: (payload: {
     type: EntryType;
     title: string;
@@ -98,6 +110,8 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
   tags,
   cards,
   cardMode,
+  historyEntries = [],
+  historyPurchases = [],
   onSaveNew,
   onSaveEdit,
   onDelete,
@@ -116,11 +130,15 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [pendingAction, setPendingAction] = useState<'edit' | 'delete' | null>(null);
+  const [titleFocused, setTitleFocused] = useState(false);
+  const [appliedSuggestionKey, setAppliedSuggestionKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setError('');
     setPendingAction(null);
+    setTitleFocused(false);
+    setAppliedSuggestionKey(null);
     if (editingEntry) {
       setType(editingEntry.type);
       setTitle(editingEntry.title.replace(/\s+\([^)]+\)$/, ''));
@@ -148,7 +166,92 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
     }
   }, [open, editingEntry, defaultDate, defaultType, cards]);
 
+  const tagsById = useMemo(() => {
+    const map = new Map<string, TagItem>();
+    for (const t of tags) map.set(t.id, t);
+    return map;
+  }, [tags]);
+
+  const smartPatterns = useMemo(() => {
+    if (!open || editingEntry) return [];
+    const validTagIds = new Set(tags.map((t) => t.id));
+    return buildSmartSuggestions(historyEntries, historyPurchases, cards, validTagIds);
+  }, [open, editingEntry, historyEntries, historyPurchases, cards, tags]);
+
+  const frequentChips = useMemo(
+    () => (editingEntry ? [] : selectFrequentChips(smartPatterns, type, 6)),
+    [editingEntry, smartPatterns, type]
+  );
+
+  const autocompleteSuggestions = useMemo(
+    () =>
+      editingEntry
+        ? []
+        : filterAutocompleteSuggestions(smartPatterns, title, appliedSuggestionKey, 4),
+    [editingEntry, smartPatterns, title, appliedSuggestionKey]
+  );
+
+  const selectedBudgetedTags = useMemo(
+    () =>
+      tags.filter(
+        (t) =>
+          selectedTagIds.includes(t.id) &&
+          typeof t.monthlyBudget === 'number' &&
+          t.monthlyBudget > 0
+      ),
+    [tags, selectedTagIds]
+  );
+
   if (!open) return null;
+
+  const getTypeLabel = (entryType: EntryType): string =>
+    TYPE_OPTIONS.find((opt) => opt.type === entryType)?.label ?? entryType;
+
+  const applyTypeDefaults = (nextType: EntryType, nextCardId?: string) => {
+    setType(nextType);
+    if (nextType === 'diario') {
+      setStatus('pago');
+      setFrequency('unica');
+      setRecurrenceMode('unica');
+    } else if (nextType === 'assinatura') {
+      setFrequency('mensal');
+      setRecurrenceMode('continua');
+    } else {
+      setFrequency('unica');
+      setRecurrenceMode('unica');
+    }
+    if (nextCardId) {
+      setCardId(nextCardId);
+    } else if (nextType === 'cartao' && cards[0]) {
+      setCardId(cards[0].id);
+    } else {
+      setCardId('');
+    }
+  };
+
+  const handleApplyFrequentChip = (item: SmartSuggestionPattern) => {
+    applyTypeDefaults(item.type, item.cardId);
+    setTitle(item.title);
+    if (item.lastAmount > 0) {
+      setAmountStr(maskCurrencyInput(Math.round(item.lastAmount * 100).toString()));
+    }
+    setSelectedTagIds(item.tagIds);
+    setAppliedSuggestionKey(item.key);
+    setTitleFocused(false);
+    setError('');
+  };
+
+  const handleApplyAutocomplete = (item: SmartSuggestionPattern) => {
+    applyTypeDefaults(item.type, item.cardId);
+    setTitle(item.title);
+    if (parseBRLInput(amountStr) <= 0 && item.lastAmount > 0) {
+      setAmountStr(maskCurrencyInput(Math.round(item.lastAmount * 100).toString()));
+    }
+    setSelectedTagIds(item.tagIds);
+    setAppliedSuggestionKey(item.key);
+    setTitleFocused(false);
+    setError('');
+  };
 
   const isRecurringEdit =
     Boolean(editingEntry) &&
@@ -406,6 +509,35 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
               </div>
             )}
 
+            {/* Frequent / Quick suggestions strip (only when creating a new entry) */}
+            {!editingEntry && frequentChips.length > 0 && (
+              <div>
+                <span className="mb-1.5 block text-[11px] font-medium text-[var(--text-muted)]">
+                  Rápidos / Frequentes
+                </span>
+                <div
+                  className="thin-scroll flex items-center gap-1.5 overflow-x-auto pb-1"
+                  role="group"
+                  aria-label="Lançamentos rápidos e frequentes"
+                >
+                  {frequentChips.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => handleApplyFrequentChip(item)}
+                      className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-primary-soft)]"
+                    >
+                      <TypeBadge kind={entryTypeToBadgeKind(item.type)} size="xs" />
+                      <span className="max-w-[130px] truncate font-semibold">{item.title}</span>
+                      <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
+                        · {formatCompactChipBRL(item.lastAmount)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Amount input (PT-BR mask) */}
             <div>
               <label htmlFor="entry-amount" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
@@ -426,14 +558,15 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
               </div>
             </div>
 
-            {/* Description */}
-            <div>
+            {/* Description with smart autocomplete */}
+            <div className="relative">
               <label htmlFor="entry-title" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
                 Descrição
               </label>
               <input
                 id="entry-title"
                 type="text"
+                autoComplete="off"
                 placeholder={
                   type === 'diario'
                     ? 'Ex.: Almoço, café, Uber...'
@@ -442,9 +575,73 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                       : 'Ex.: Aluguel, internet, mercado...'
                 }
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onFocus={() => setTitleFocused(true)}
+                onBlur={() => setTitleFocused(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && titleFocused && autocompleteSuggestions.length > 0) {
+                    e.stopPropagation();
+                    setTitleFocused(false);
+                  }
+                }}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setTitle(nextVal);
+                  setTitleFocused(true);
+                  if (appliedSuggestionKey && nextVal.trim().toLowerCase() !== appliedSuggestionKey) {
+                    setAppliedSuggestionKey(null);
+                  }
+                }}
                 className="min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
               />
+
+              {!editingEntry && titleFocused && autocompleteSuggestions.length > 0 && (
+                <div
+                  role="listbox"
+                  aria-label="Sugestões de lançamento"
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="animate-fade-in absolute top-full right-0 left-0 z-20 mt-1 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-lg"
+                >
+                  <ul className="divide-y divide-[var(--border-hairline)]">
+                    {autocompleteSuggestions.map((s) => {
+                      const matchedTags = s.tagIds
+                        .map((tid) => tagsById.get(tid))
+                        .filter((t): t is TagItem => Boolean(t));
+                      return (
+                        <li key={s.key}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            onClick={() => handleApplyAutocomplete(s)}
+                            className="flex w-full items-center justify-between gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <TypeBadge kind={entryTypeToBadgeKind(s.type)} size="xs" />
+                              <div className="min-w-0">
+                                <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                                  {s.title}
+                                </p>
+                                <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                                  <span>{getTypeLabel(s.type)}</span>
+                                  {matchedTags.length > 0 && (
+                                    <span>
+                                      {' · '}
+                                      {matchedTags.map((t) => `${t.emoji} ${t.name}`).join(', ')}
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                              {formatBRL(s.lastAmount)}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
             </div>
 
             {/* Date + Status */}
@@ -665,6 +862,18 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                     );
                   })}
                 </div>
+                {selectedBudgetedTags.length > 0 && (
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {selectedBudgetedTags.map((tag) => (
+                      <span key={tag.id} className="tabular-nums">
+                        {tag.emoji} {tag.name} · teto{' '}
+                        <strong className="font-semibold text-[var(--text-primary)]">
+                          {formatBRL(tag.monthlyBudget!)}/mês
+                        </strong>
+                      </span>
+                    ))}
+                  </p>
+                )}
               </div>
             )}
 
