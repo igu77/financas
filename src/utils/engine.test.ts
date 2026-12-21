@@ -356,3 +356,37 @@ test('buildWidgetSnapshot preserves legacy fields and computes 7-day rollover ac
   assert.ok(snap.tema.tiers.vermelho_forte.bgHex.startsWith('#'));
 });
 
+test('negative initialBalance propagates accurately in daily projection', () => {
+  const state = makeEmptyState({
+    entries: [
+      {
+        id: 'inc1',
+        type: 'entrada',
+        title: 'Freela',
+        amount: 800,
+        date: '2026-10-03',
+        status: 'previsto',
+        tagIds: [],
+        createdAt: '2026-10-01',
+        frequency: 'unica',
+        recurrenceMode: 'unica',
+      },
+    ],
+    settings: {
+      ...makeEmptyState().settings,
+      initialBalance: -500,
+      initialBalanceDate: '2026-10-01',
+      monthlyDailyEstimate: 0,
+    },
+  });
+
+  const [oct] = computeMonthRange(state, 2026, 10, 1, '2026-10-01');
+  assert.equal(oct.openingBalance, -500);
+  assert.equal(oct.days[0].runningBalance, -500);
+  assert.equal(oct.days[0].tier, 'danger');
+  assert.equal(oct.days[2].runningBalance, 300);
+  assert.equal(oct.days[2].tier, 'yellow');
+  assert.equal(oct.closingBalance, 300);
+});
+
+

@@ -22,9 +22,38 @@ export interface WidgetActionPayload {
 
 export const WIDGET_SNAPSHOT_STORAGE_KEY = 'horizonte_widget_snapshot';
 
+export interface NativeSaveFileOptions {
+  fileName: string;
+  mimeType: string;
+  contentText?: string;
+  contentBase64?: string;
+}
+
+export interface NativeSaveFileResult {
+  saved: boolean;
+  cancelled: boolean;
+  fileName?: string;
+}
+
+export interface NativeShareFileOptions {
+  fileName: string;
+  mimeType: string;
+  title?: string;
+  contentText?: string;
+  contentBase64?: string;
+}
+
+export interface NativeShareFileResult {
+  shared: boolean;
+  fallbackText?: boolean;
+  fileName?: string;
+}
+
 interface WidgetBridgePlugin {
   updateSnapshot(options: { snapshotJson: string }): Promise<void>;
   consumePendingAction(): Promise<{ action?: string | null; date?: string | null }>;
+  saveFile(options: NativeSaveFileOptions): Promise<NativeSaveFileResult>;
+  shareFile(options: NativeShareFileOptions): Promise<NativeShareFileResult>;
   addListener(
     eventName: 'shortcutAction',
     listenerFunc: (data: { action: string; date?: string | null }) => void
@@ -157,6 +186,32 @@ export async function syncWidgetSnapshotToNative(snapshotJson?: string): Promise
   } catch {
     // Never break web or native UI if plugin bridge is unavailable
   }
+}
+
+/**
+ * Opens Android's native ACTION_CREATE_DOCUMENT picker to persist a UTF-8 or base64 file.
+ * Returns { saved: false, cancelled: false } when called outside native Android.
+ */
+export async function saveNativeFile(
+  options: NativeSaveFileOptions
+): Promise<NativeSaveFileResult> {
+  if (!isNativePlatform()) {
+    return { saved: false, cancelled: false };
+  }
+  return WidgetBridge.saveFile(options);
+}
+
+/**
+ * Shares a temporary UTF-8 or base64 file via Android's FileProvider (with text fallback).
+ * Returns { shared: false } when called outside native Android.
+ */
+export async function shareNativeFile(
+  options: NativeShareFileOptions
+): Promise<NativeShareFileResult> {
+  if (!isNativePlatform()) {
+    return { shared: false };
+  }
+  return WidgetBridge.shareFile(options);
 }
 
 /**

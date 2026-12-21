@@ -3,6 +3,8 @@ import {
   Calculator,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   Menu as MenuIcon,
   Plus,
   Table2,
@@ -165,6 +167,8 @@ interface MobileHeaderProps {
   month: number;
   todayStr: string;
   horizonTiers: BalanceTier[];
+  privacyMode: boolean;
+  onTogglePrivacy: () => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onGoToday: () => void;
@@ -172,12 +176,14 @@ interface MobileHeaderProps {
   onOpenMonthPicker: () => void;
 }
 
-/** Mobile top bar matching screenshots 1, 2, 3 */
+/** Mobile top bar matching screenshots 1, 2, 3 with balanced privacy toggle */
 export const MobileHeader: React.FC<MobileHeaderProps> = ({
   year,
   month,
   todayStr,
   horizonTiers,
+  privacyMode,
+  onTogglePrivacy,
   onPrevMonth,
   onNextMonth,
   onGoToday,
@@ -187,29 +193,31 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   const { day: todayDay } = parseISODate(todayStr);
 
   return (
-    <header className="no-print pt-safe px-safe sticky top-0 z-30 flex min-h-[calc(56px+env(safe-area-inset-top,0px))] items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2.5 backdrop-blur-md md:hidden">
-      <button
-        type="button"
-        onClick={onGoToday}
-        aria-label="Ir para hoje"
-        className="flex h-11 w-11 items-center justify-center rounded-xl transition-colors active:bg-[var(--bg-subtle)]"
-      >
-        <TodayCalendarIcon day={todayDay} size="md" />
-      </button>
+    <header className="no-print pt-safe px-safe sticky top-0 z-30 flex min-h-[calc(56px+env(safe-area-inset-top,0px))] items-center justify-between gap-1 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2 backdrop-blur-md md:hidden">
+      <div className="flex shrink-0 items-center">
+        <button
+          type="button"
+          onClick={onGoToday}
+          aria-label="Ir para hoje"
+          className="flex h-10 w-10 items-center justify-center rounded-xl transition-colors active:bg-[var(--bg-subtle)]"
+        >
+          <TodayCalendarIcon day={todayDay} size="md" />
+        </button>
+      </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex min-w-0 items-center justify-center gap-0.5">
         <button
           type="button"
           onClick={onPrevMonth}
           aria-label="Mês anterior"
-          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
         <button
           type="button"
           onClick={onOpenMonthPicker}
-          className="min-w-[82px] rounded-lg px-2 py-1.5 text-center text-[17px] font-bold lowercase tracking-tight text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
+          className="min-w-[74px] whitespace-nowrap rounded-lg px-1.5 py-1.5 text-center text-[16.5px] font-bold lowercase tracking-tight text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
         >
           {formatMonthShort(year, month)}
         </button>
@@ -217,20 +225,35 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           type="button"
           onClick={onNextMonth}
           aria-label="Próximo mês"
-          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--text-primary)] active:bg-[var(--bg-subtle)]"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={onOpenHorizon}
-        aria-label="Abrir Horizonte de Saldos"
-        className="flex h-11 w-11 items-center justify-center rounded-xl transition-colors active:bg-[var(--bg-subtle)]"
-      >
-        <HorizonGridIcon tiers={horizonTiers} size="md" />
-      </button>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          onClick={onTogglePrivacy}
+          aria-label={privacyMode ? 'Mostrar valores' : 'Ocultar valores'}
+          aria-pressed={privacyMode}
+          className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors active:bg-[var(--bg-subtle)] ${
+            privacyMode
+              ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+              : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          {privacyMode ? <EyeOff className="h-[19px] w-[19px]" /> : <Eye className="h-[19px] w-[19px]" />}
+        </button>
+        <button
+          type="button"
+          onClick={onOpenHorizon}
+          aria-label="Abrir Horizonte de Saldos"
+          className="flex h-10 w-10 items-center justify-center rounded-xl transition-colors active:bg-[var(--bg-subtle)]"
+        >
+          <HorizonGridIcon tiers={horizonTiers} size="md" />
+        </button>
+      </div>
     </header>
   );
 };

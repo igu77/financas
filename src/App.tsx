@@ -6,6 +6,8 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Download,
+  Eye,
+  EyeOff,
   Moon,
   Plus,
   Scale,
@@ -469,6 +471,28 @@ export default function App() {
               type="button"
               onClick={() =>
                 store.updateSettings({
+                  privacyMode: !state.settings.privacyMode,
+                })
+              }
+              aria-label={state.settings.privacyMode ? 'Mostrar valores' : 'Ocultar valores'}
+              aria-pressed={state.settings.privacyMode}
+              title={state.settings.privacyMode ? 'Mostrar valores' : 'Ocultar valores'}
+              className={`flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                state.settings.privacyMode
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {state.settings.privacyMode ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                store.updateSettings({
                   theme: state.settings.theme === 'dark' ? 'light' : 'dark',
                 })
               }
@@ -490,6 +514,12 @@ export default function App() {
           month={anchorMonth}
           todayStr={todayStr}
           horizonTiers={horizonTiers}
+          privacyMode={state.settings.privacyMode}
+          onTogglePrivacy={() =>
+            store.updateSettings({
+              privacyMode: !state.settings.privacyMode,
+            })
+          }
           onPrevMonth={() => shiftMonth(-1)}
           onNextMonth={() => shiftMonth(1)}
           onGoToday={handleGoToday}

@@ -4,6 +4,11 @@ import autoTable from 'jspdf-autotable';
 import type { MonthSummary } from '../types/finance';
 import { formatBRL, formatDateBR, formatMonthFull } from './format';
 import type { Wrapped2026Data } from './engine';
+import {
+  isNativePlatform,
+  saveNativeFile,
+  type NativeSaveFileResult,
+} from '../native/widgetBridge';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -16,7 +21,15 @@ function triggerDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportMonthsToCSV(summaries: MonthSummary[], filename = 'horizonte-saldos.csv') {
+function extractBase64FromDataUri(dataUri: string): string {
+  const commaIdx = dataUri.indexOf(',');
+  return commaIdx >= 0 ? dataUri.slice(commaIdx + 1) : dataUri;
+}
+
+export async function exportMonthsToCSV(
+  summaries: MonthSummary[],
+  filename = 'horizonte-saldos.csv'
+): Promise<NativeSaveFileResult> {
   const header = [
     'Mês',
     'Data',
@@ -47,10 +60,23 @@ export function exportMonthsToCSV(summaries: MonthSummary[], filename = 'horizon
 
   const csvContent =
     '\uFEFF' + rows.map((r) => r.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(';')).join('\n');
+
+  if (isNativePlatform()) {
+    return saveNativeFile({
+      fileName: filename,
+      mimeType: 'text/csv',
+      contentText: csvContent,
+    });
+  }
+
   triggerDownload(new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }), filename);
+  return { saved: true, cancelled: false, fileName: filename };
 }
 
-export function exportMonthsToXLSX(summaries: MonthSummary[], filename = 'horizonte-saldos.xlsx') {
+export async function exportMonthsToXLSX(
+  summaries: MonthSummary[],
+  filename = 'horizonte-saldos.xlsx'
+): Promise<NativeSaveFileResult> {
   const wb = XLSX.utils.book_new();
 
   // Consolidated summary sheet
@@ -84,10 +110,23 @@ export function exportMonthsToXLSX(summaries: MonthSummary[], filename = 'horizo
   const wsDaily = XLSX.utils.json_to_sheet(dailyRows);
   XLSX.utils.book_append_sheet(wb, wsDaily, 'Projeção Diária');
 
+  if (isNativePlatform()) {
+    const contentBase64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }) as string;
+    return saveNativeFile({
+      fileName: filename,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      contentBase64,
+    });
+  }
+
   XLSX.writeFile(wb, filename);
+  return { saved: true, cancelled: false, fileName: filename };
 }
 
-export function exportMonthsToPDF(summaries: MonthSummary[], filename = 'horizonte-saldos.pdf') {
+export async function exportMonthsToPDF(
+  summaries: MonthSummary[],
+  filename = 'horizonte-saldos.pdf'
+): Promise<NativeSaveFileResult> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
@@ -143,18 +182,31 @@ export function exportMonthsToPDF(summaries: MonthSummary[], filename = 'horizon
     });
   }
 
+  if (isNativePlatform()) {
+    const dataUri = doc.output('datauristring');
+    return saveNativeFile({
+      fileName: filename,
+      mimeType: 'application/pdf',
+      contentBase64: extractBase64FromDataUri(dataUri),
+    });
+  }
+
   doc.save(filename);
+  return { saved: true, cancelled: false, fileName: filename };
 }
 
 /** Generate a shareable PNG image of Retrospectiva 2026 via HTML Canvas */
-export function downloadWrappedCardPNG(data: Wrapped2026Data, privacy: boolean) {
+export async function downloadWrappedCardPNG(
+  data: Wrapped2026Data,
+  privacy: boolean
+): Promise<NativeSaveFileResult> {
   const width = 1080;
   const height = 1350;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return { saved: false, cancelled: false };
 
   // Background gradient
   const grad = ctx.createLinearGradient(0, 0, width, height);
@@ -263,7 +315,24 @@ export function downloadWrappedCardPNG(data: Wrapped2026Data, privacy: boolean) 
   ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('Gerado no app Horizonte de Saldos', 80, 1300);
 
-  canvas.toBlob((blob) => {
-    if (blob) triggerDownload(blob, 'retrospectiva-2026-horizonte.png');
-  }, 'image/png');
+  const fileName = 'retrospectiva-2026-horizonte.png';
+  if (isNativePlatform()) {
+    const dataUrl = canvas.toDataURL('image/png');
+    return saveNativeFile({
+      fileName,
+      mimeType: 'image/png',
+      contentBase64: extractBase64FromDataUri(dataUrl),
+    });
+  }
+
+  return new Promise<NativeSaveFileResult>((resolve) => {
+    canvas.toBlob((blob) => {
+      if (blob) {
+        triggerDownload(blob, fileName);
+        resolve({ saved: true, cancelled: false, fileName });
+      } else {
+        resolve({ saved: false, cancelled: false });
+      }
+    }, 'image/png');
+  });
 }

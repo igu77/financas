@@ -222,6 +222,41 @@ function patchAndroidManifest() {
   }
 }
 
+function patchFilePathsXml() {
+  const xmlDir = path.join(ANDROID_RES, 'xml');
+  const filePathsXml = path.join(xmlDir, 'file_paths.xml');
+  const cacheEntry = '    <cache-path name="my_cache" path="." />';
+
+  if (!fs.existsSync(filePathsXml)) {
+    fs.mkdirSync(xmlDir, { recursive: true });
+    const freshXml =
+      '<?xml version="1.0" encoding="utf-8"?>\n' +
+      '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n' +
+      '    <external-path name="my_images" path="." />\n' +
+      `${cacheEntry}\n` +
+      '</paths>\n';
+    fs.writeFileSync(filePathsXml, freshXml, 'utf8');
+    console.log('[apply-android-native] Created res/xml/file_paths.xml with cache-path for FileProvider.');
+    return;
+  }
+
+  const original = fs.readFileSync(filePathsXml, 'utf8');
+  if (/<cache-path\b[^>]*path="\.?"[^>]*\/>/.test(original) || original.includes('name="my_cache"')) {
+    console.log('[apply-android-native] res/xml/file_paths.xml already includes cache-path.');
+    return;
+  }
+
+  const closeIndex = original.lastIndexOf('</paths>');
+  if (closeIndex === -1) {
+    console.warn('[apply-android-native] Warning: could not locate </paths> in res/xml/file_paths.xml.');
+    return;
+  }
+
+  const patched = `${original.slice(0, closeIndex)}${cacheEntry}\n${original.slice(closeIndex)}`;
+  fs.writeFileSync(filePathsXml, patched, 'utf8');
+  console.log('[apply-android-native] Patched res/xml/file_paths.xml with <cache-path name="my_cache" path="." />.');
+}
+
 function main() {
   if (!fs.existsSync(ANDROID_MAIN)) {
     console.error(
@@ -237,6 +272,7 @@ function main() {
 
   applyLauncherIcons();
   patchAndroidManifest();
+  patchFilePathsXml();
   console.log('[apply-android-native] Done.');
 }
 
