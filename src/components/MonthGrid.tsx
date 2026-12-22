@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, Plus, Scale, Sparkles } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, Plus, Scale, Sparkles, Table2 } from 'lucide-react';
 import type {
   DayProjection,
   ExpandedEntry,
@@ -9,6 +9,7 @@ import type {
 } from '../types/finance';
 import { formatBRL, formatMonthFull, formatMonthShort } from '../utils/format';
 import { triggerHaptic } from '../native/haptics';
+import { MonthlyCalendarView } from './MonthlyCalendarView';
 import {
   columnToBadgeKind,
   entryTypeToBadgeKind,
@@ -272,9 +273,75 @@ export const DesktopMonthTable: React.FC<DesktopMonthTableProps> = ({
   );
 };
 
+export type SaldosViewMode = 'lista' | 'calendario';
+
+interface SaldosViewToggleProps {
+  viewMode: SaldosViewMode;
+  onChange: (mode: SaldosViewMode) => void;
+  compactOnMd?: boolean;
+}
+
+/** Compact segmented control to switch between Lista and Calendário (heatmap) views */
+export const SaldosViewToggle: React.FC<SaldosViewToggleProps> = ({
+  viewMode,
+  onChange,
+  compactOnMd = false,
+}) => {
+  const handleSelect = (mode: SaldosViewMode) => {
+    if (mode !== viewMode) {
+      triggerHaptic('light');
+      onChange(mode);
+    }
+  };
+
+  const labelClass = compactOnMd ? 'hidden lg:inline' : 'inline';
+
+  return (
+    <div
+      role="group"
+      aria-label="Modo de visualização de Saldos"
+      className="inline-flex shrink-0 items-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5"
+    >
+      <button
+        type="button"
+        onClick={() => handleSelect('lista')}
+        aria-label="Visualização em lista"
+        aria-pressed={viewMode === 'lista'}
+        title="Lista"
+        className={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 text-xs font-semibold transition-colors ${
+          viewMode === 'lista'
+            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        <Table2 className="h-3.5 w-3.5 shrink-0" />
+        <span className={labelClass}>Lista</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => handleSelect('calendario')}
+        aria-label="Visualização em calendário"
+        aria-pressed={viewMode === 'calendario'}
+        title="Calendário"
+        className={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 text-xs font-semibold transition-colors ${
+          viewMode === 'calendario'
+            ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+        <span className={labelClass}>Calendário</span>
+      </button>
+    </div>
+  );
+};
+
 interface CompactMonthColumnProps {
   summary: MonthSummary;
+  previousSummary: MonthSummary;
   privacy: boolean;
+  viewMode: SaldosViewMode;
+  onChangeViewMode: (mode: SaldosViewMode) => void;
   activeColumn: MobileColumnFilter;
   onChangeColumn: (col: MobileColumnFilter) => void;
   onSelectDay: (day: DayProjection) => void;
@@ -284,12 +351,17 @@ interface CompactMonthColumnProps {
   simMode: boolean;
   onOpenCalcDrilldown: (key: 'performance' | 'economizado' | 'custo' | 'diario') => void;
   todayStr: string;
+  calendarShowValues?: boolean;
+  onToggleCalendarShowValues?: () => void;
 }
 
-/** Mobile & Tablet crisp 3-column grid (dia | switchable dropdown | saldos) matching screenshot 1 */
+/** Mobile & Tablet crisp 3-column grid (Lista) + 1-month Heatmap Calendar switchable view */
 export const MobileSaldosView: React.FC<CompactMonthColumnProps> = ({
   summary,
+  previousSummary,
   privacy,
+  viewMode,
+  onChangeViewMode,
   activeColumn,
   onChangeColumn,
   onSelectDay,
@@ -299,6 +371,8 @@ export const MobileSaldosView: React.FC<CompactMonthColumnProps> = ({
   simMode,
   onOpenCalcDrilldown,
   todayStr,
+  calendarShowValues,
+  onToggleCalendarShowValues,
 }) => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const currentOption =
@@ -309,66 +383,44 @@ export const MobileSaldosView: React.FC<CompactMonthColumnProps> = ({
   const monthSubsTotal = getMonthSubscriptionsTotal(summary);
 
   return (
-    <div className="flex flex-col pb-24">
-      {/* Compact 4-calculation strip (clicáveis / drill-down) */}
-      <div className="grid grid-cols-2 gap-2 px-3 pt-2 pb-2 sm:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => onOpenCalcDrilldown('performance')}
-          className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-        >
-          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">performance</span>
-          <span
-            className={`mt-0.5 text-[14px] font-bold tabular-nums ${
-              calculations.performance < 0 ? 'text-[var(--type-saida)]' : 'text-[var(--text-primary)]'
-            }`}
+    <div className={`flex flex-col ${viewMode === 'lista' ? 'pb-24' : ''}`}>
+      {/* Balanced top toolbar: Lista | Calendário switcher + Conciliar & Simular */}
+      <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-2">
+        <SaldosViewToggle viewMode={viewMode} onChange={onChangeViewMode} />
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenReconcile}
+            aria-label="Conciliar saldo com o banco"
+            title="Ajustar ao banco"
+            className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            {formatBRL(calculations.performance, privacy)}
-          </span>
-        </button>
+            <Scale className="h-4 w-4" />
+          </button>
 
-        <button
-          type="button"
-          onClick={() => onOpenCalcDrilldown('economizado')}
-          className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-        >
-          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">economizado</span>
-          <span className="mt-0.5 text-[14px] font-bold tabular-nums text-[var(--text-primary)]">
-            {calculations.economizadoPercent.toFixed(1).replace('.', ',')}%
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenCalcDrilldown('custo')}
-          className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-        >
-          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">custo de vida</span>
-          <span className="mt-0.5 text-[14px] font-bold tabular-nums text-[var(--text-primary)]">
-            {formatBRL(calculations.custoDeVida, privacy)}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenCalcDrilldown('diario')}
-          className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-        >
-          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">diário médio</span>
-          <span className="mt-0.5 text-[14px] font-bold tabular-nums text-[var(--text-primary)]">
-            {formatBRL(calculations.diarioMedio, privacy)}
-          </span>
-        </button>
+          {!simMode && (
+            <button
+              type="button"
+              onClick={onStartSim}
+              aria-label="Iniciar simulação manual"
+              title="Simular cenário"
+              className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)]"
+            >
+              <Sparkles className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Quick daily chip + discreet shortcuts */}
-      <div className="flex items-center justify-between gap-2 px-3 pb-2">
+      {/* Quick daily chip (always full-width, never squeezed) */}
+      <div className="px-3 pb-2">
         <button
           type="button"
           onClick={onQuickAddDaily}
-          className="flex min-h-[40px] flex-1 items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-left transition-colors hover:border-[var(--border-strong)]"
+          className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-left transition-colors hover:border-[var(--border-strong)]"
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
             <TypeBadge kind="diario" size="sm" />
             <div className="truncate text-[12px]">
               <span className="font-semibold text-[var(--text-primary)]">Diário hoje: </span>
@@ -381,32 +433,75 @@ export const MobileSaldosView: React.FC<CompactMonthColumnProps> = ({
             <Plus className="h-3.5 w-3.5" strokeWidth={2.8} />
           </span>
         </button>
-
-        <button
-          type="button"
-          onClick={onOpenReconcile}
-          aria-label="Conciliar saldo com o banco"
-          title="Ajustar ao banco"
-          className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <Scale className="h-4 w-4" />
-        </button>
-
-        {!simMode && (
-          <button
-            type="button"
-            onClick={onStartSim}
-            aria-label="Iniciar simulação manual"
-            title="Simular cenário"
-            className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)]"
-          >
-            <Sparkles className="h-4 w-4" />
-          </button>
-        )}
       </div>
 
-      {/* Column header row */}
-      <div className="sticky top-[56px] z-20 flex items-center border-y border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[13px] font-medium text-[var(--text-secondary)]">
+      {viewMode === 'calendario' ? (
+        <MonthlyCalendarView
+          summary={summary}
+          previousSummary={previousSummary}
+          todayStr={todayStr}
+          privacy={privacy}
+          onSelectDay={onSelectDay}
+          onOpenCalcDrilldown={onOpenCalcDrilldown}
+          idPrefix="mobile-"
+          showValues={calendarShowValues}
+          onToggleShowValues={onToggleCalendarShowValues}
+        />
+      ) : (
+        <>
+          {/* Compact 4-calculation strip (clicáveis / drill-down) */}
+          <div className="grid grid-cols-2 gap-2 px-3 pb-2 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => onOpenCalcDrilldown('performance')}
+              className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">performance</span>
+              <span
+                className={`mt-0.5 text-[14px] font-bold tabular-nums ${
+                  calculations.performance < 0 ? 'text-[var(--type-saida)]' : 'text-[var(--text-primary)]'
+                }`}
+              >
+                {formatBRL(calculations.performance, privacy)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenCalcDrilldown('economizado')}
+              className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">economizado</span>
+              <span className="mt-0.5 text-[14px] font-bold tabular-nums text-[var(--text-primary)]">
+                {calculations.economizadoPercent.toFixed(1).replace('.', ',')}%
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenCalcDrilldown('custo')}
+              className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">custo de vida</span>
+              <span className="mt-0.5 text-[14px] font-bold tabular-nums text-[var(--text-primary)]">
+                {formatBRL(calculations.custoDeVida, privacy)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenCalcDrilldown('diario')}
+              className="flex flex-col items-start rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">diário médio</span>
+              <span className="mt-0.5 text-[14px] font-bold tabular-nums text-[var(--text-primary)]">
+                {formatBRL(calculations.diarioMedio, privacy)}
+              </span>
+            </button>
+          </div>
+
+          {/* Column header row */}
+          <div className="sticky top-[56px] z-20 flex items-center border-y border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[13px] font-medium text-[var(--text-secondary)]">
         <div className="w-[52px] shrink-0 border-r border-[var(--border-hairline)] py-2.5 text-center lowercase">
           dia
         </div>
@@ -720,6 +815,8 @@ export const MobileSaldosView: React.FC<CompactMonthColumnProps> = ({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

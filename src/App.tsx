@@ -44,7 +44,13 @@ import {
 } from './utils/format';
 import { computeMonthRange } from './utils/engine';
 import { DesktopSidebar, MobileBottomNav, MobileHeader } from './components/HeaderAndNav';
-import { DesktopMonthTable, MobileSaldosView } from './components/MonthGrid';
+import {
+  DesktopMonthTable,
+  MobileSaldosView,
+  SaldosViewToggle,
+  type SaldosViewMode,
+} from './components/MonthGrid';
+import { MonthlyCalendarView } from './components/MonthlyCalendarView';
 import { CalcDrilldownKey, TotalsView } from './components/TotalsView';
 import { TagsView } from './components/TagsView';
 import { MenuView } from './components/MenuView';
@@ -63,6 +69,7 @@ import { SettingsModule } from './components/modules/SettingsModule';
 import { TypeBadge } from './components/TypeBadge';
 
 const MOBILE_SALDOS_COL_KEY = 'horizonte_mobile_saldos_col';
+const SALDOS_VIEW_MODE_KEY = 'horizonte_saldos_view_mode';
 const VALID_MOBILE_COLUMNS: ReadonlyArray<MobileColumnFilter> = [
   'todas',
   'diarios',
@@ -85,6 +92,39 @@ function loadInitialMobileColumn(): MobileColumnFilter {
   return 'todas';
 }
 
+const CAL_SHOW_VALUES_KEY = 'horizonte_cal_show_values';
+
+function loadInitialSaldosViewMode(): SaldosViewMode {
+  try {
+    const raw = window.localStorage.getItem(SALDOS_VIEW_MODE_KEY);
+    if (raw === 'lista' || raw === 'calendario') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return 'lista';
+}
+
+function loadInitialCalendarShowValues(): boolean {
+  try {
+    return window.localStorage.getItem(CAL_SHOW_VALUES_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function scrollToVisibleDayElement(dateStr: string) {
+  const candidates = [
+    document.getElementById(`day-row-${dateStr}`),
+    document.getElementById(`mobile-day-row-${dateStr}`),
+    document.getElementById(`calendar-day-cell-${dateStr}`),
+    document.getElementById(`mobile-calendar-day-cell-${dateStr}`),
+  ].filter((el): el is HTMLElement => el !== null);
+  const visible = candidates.find((el) => el.offsetParent !== null) ?? candidates[0];
+  visible?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 export default function App() {
   const store = useFinanceStore();
   const isOnline = useOnlineStatus();
@@ -101,6 +141,10 @@ export default function App() {
   const [anchorMonth, setAnchorMonth] = useState(todayYM.month);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileColumn, setMobileColumn] = useState<MobileColumnFilter>(loadInitialMobileColumn);
+  const [saldosViewMode, setSaldosViewMode] = useState<SaldosViewMode>(loadInitialSaldosViewMode);
+  const [calendarShowValues, setCalendarShowValues] = useState<boolean>(
+    loadInitialCalendarShowValues
+  );
 
   const handleChangeMobileColumn = useCallback((col: MobileColumnFilter) => {
     setMobileColumn(col);
@@ -109,6 +153,27 @@ export default function App() {
     } catch {
       // Ignore storage write errors
     }
+  }, []);
+
+  const handleChangeSaldosViewMode = useCallback((mode: SaldosViewMode) => {
+    setSaldosViewMode(mode);
+    try {
+      window.localStorage.setItem(SALDOS_VIEW_MODE_KEY, mode);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
+
+  const handleToggleCalendarShowValues = useCallback(() => {
+    setCalendarShowValues((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(CAL_SHOW_VALUES_KEY, String(next));
+      } catch {
+        // Ignore storage write errors
+      }
+      return next;
+    });
   }, []);
 
   // Modals & sheets
@@ -147,10 +212,7 @@ export default function App() {
         setActiveTab('saldos');
         setMenuModule('hub');
         setTimeout(() => {
-          const el =
-            document.getElementById(`day-row-${targetDate}`) ??
-            document.getElementById(`mobile-day-row-${targetDate}`);
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          scrollToVisibleDayElement(targetDate);
         }, 90);
       };
 
@@ -293,11 +355,19 @@ export default function App() {
     });
   }, []);
 
-  // Compute 3 visible months starting from anchor (desktop shows 3 side-by-side)
-  const visibleMonths = useMemo(
-    () => computeMonthRange(state, anchorYear, anchorMonth, 3, todayStr),
-    [state, anchorYear, anchorMonth, todayStr]
+  // Compute 4 months starting 1 month before anchor so previousMonthSummary + 3 visible months require zero extra passes
+  const prevAnchor = useMemo(
+    () => addMonthsToYM(anchorYear, anchorMonth, -1),
+    [anchorYear, anchorMonth]
   );
+
+  const fourMonthRange = useMemo(
+    () => computeMonthRange(state, prevAnchor.year, prevAnchor.month, 4, todayStr),
+    [state, prevAnchor.year, prevAnchor.month, todayStr]
+  );
+
+  const previousMonthSummary = fourMonthRange[0];
+  const visibleMonths = useMemo(() => fourMonthRange.slice(1), [fourMonthRange]);
 
   // Compute 6-month series starting from anchor for Totais charts & table
   const totalsSeries = useMemo(
@@ -343,10 +413,7 @@ export default function App() {
     setActiveTab('saldos');
     setMenuModule('hub');
     setTimeout(() => {
-      const el =
-        document.getElementById(`day-row-${todayStr}`) ??
-        document.getElementById(`mobile-day-row-${todayStr}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      scrollToVisibleDayElement(todayStr);
     }, 80);
   };
 
@@ -469,9 +536,18 @@ export default function App() {
 
         {/* Desktop Header */}
         <header className="no-print hidden h-16 shrink-0 items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 md:flex">
-          <h1 className="text-[18px] font-bold lowercase tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
-            {activeTab === 'menu' && menuModule !== 'hub' ? menuModule : activeTab}
-          </h1>
+          <div className="flex shrink-0 items-center gap-3">
+            <h1 className="text-[18px] font-bold lowercase tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
+              {activeTab === 'menu' && menuModule !== 'hub' ? menuModule : activeTab}
+            </h1>
+            {activeTab === 'saldos' && (
+              <SaldosViewToggle
+                viewMode={saldosViewMode}
+                onChange={handleChangeSaldosViewMode}
+                compactOnMd
+              />
+            )}
+          </div>
 
           {/* Center period selector matching desktop screenshot 4 */}
           <div className="flex items-center gap-1">
@@ -496,7 +572,7 @@ export default function App() {
               onClick={() => setMonthPickerOpen(true)}
               className="flex h-9 items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[13px] font-semibold lowercase text-[var(--text-primary)] whitespace-nowrap hover:bg-[var(--bg-subtle)]"
             >
-              {activeTab === 'saldos'
+              {activeTab === 'saldos' && saldosViewMode === 'lista'
                 ? rangeLabel
                 : formatMonthShortYearFull(anchorYear, anchorMonth)}
             </button>
@@ -604,11 +680,14 @@ export default function App() {
         <main className="min-w-0 flex-1 bg-[var(--bg-canvas)]">
           {activeTab === 'saldos' && (
             <>
-              {/* Mobile view (< md): crisp 3-column sheet matching screenshot 1 */}
+              {/* Mobile view (< md): Lista (3-column sheet) or Calendário (1-month heatmap) */}
               <div className="md:hidden">
                 <MobileSaldosView
                   summary={currentMonthSummary}
+                  previousSummary={previousMonthSummary}
                   privacy={state.settings.privacyMode}
+                  viewMode={saldosViewMode}
+                  onChangeViewMode={handleChangeSaldosViewMode}
                   activeColumn={mobileColumn}
                   onChangeColumn={handleChangeMobileColumn}
                   onSelectDay={(d) => setSelectedDayDate(d.date)}
@@ -621,108 +700,130 @@ export default function App() {
                     setActiveTab('totais');
                   }}
                   todayStr={todayStr}
+                  calendarShowValues={calendarShowValues}
+                  onToggleCalendarShowValues={handleToggleCalendarShowValues}
                 />
               </div>
 
-              {/* Desktop / Tablet view (>= md): 4-calc compact bar + 3 months side-by-side */}
+              {/* Desktop / Tablet view (>= md): Lista (3 months) or Calendário (1 month heatmap) */}
               <div className="hidden flex-col gap-3 p-4 md:flex">
-                <div className="grid grid-cols-4 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingCalcDrilldown('performance');
-                      setActiveTab('totais');
-                    }}
-                    className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-                  >
-                    <div>
-                      <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">
-                        performance · {formatMonthShortYearFull(anchorYear, anchorMonth)}
-                      </span>
-                      <div
-                        className={`text-base font-bold tabular-nums ${
-                          currentMonthSummary.calculations.performance < 0
-                            ? 'text-[var(--type-saida)]'
-                            : 'text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {formatBRL(currentMonthSummary.calculations.performance, state.settings.privacyMode)}
-                      </div>
-                    </div>
-                    <span className="text-[11px] lowercase text-[var(--text-secondary)]">
-                      {currentMonthSummary.calculations.performanceStatus}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingCalcDrilldown('economizado');
-                      setActiveTab('totais');
-                    }}
-                    className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-                  >
-                    <div>
-                      <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">economizado</span>
-                      <div className="text-base font-bold tabular-nums text-[var(--text-primary)]">
-                        {currentMonthSummary.calculations.economizadoPercent.toFixed(1).replace('.', ',')}%
-                      </div>
-                    </div>
-                    <span className="text-[11px] lowercase text-[var(--text-secondary)]">
-                      {currentMonthSummary.calculations.economizadoStatus}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingCalcDrilldown('custo');
-                      setActiveTab('totais');
-                    }}
-                    className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-                  >
-                    <div>
-                      <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">custo de vida</span>
-                      <div className="text-base font-bold tabular-nums text-[var(--text-primary)]">
-                        {formatBRL(currentMonthSummary.calculations.custoDeVida, state.settings.privacyMode)}
-                      </div>
-                    </div>
-                    <span className="text-[11px] lowercase text-[var(--text-secondary)]">
-                      {currentMonthSummary.calculations.custoDeVidaStatus}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingCalcDrilldown('diario');
-                      setActiveTab('totais');
-                    }}
-                    className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-                  >
-                    <div>
-                      <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">diário médio</span>
-                      <div className="text-base font-bold tabular-nums text-[var(--text-primary)]">
-                        {formatBRL(currentMonthSummary.calculations.diarioMedio, state.settings.privacyMode)}
-                      </div>
-                    </div>
-                    <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
-                      cota {formatBRL(currentMonthSummary.dailyQuota, state.settings.privacyMode)}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Horizontal multi-month spreadsheet window (3 months side by side) */}
-                <div className="thin-scroll flex gap-4 overflow-x-auto pb-3">
-                  {visibleMonths.map((summary) => (
-                    <DesktopMonthTable
-                      key={summary.key}
-                      summary={summary}
+                {saldosViewMode === 'calendario' ? (
+                  <div className="py-2">
+                    <MonthlyCalendarView
+                      summary={currentMonthSummary}
+                      previousSummary={previousMonthSummary}
+                      todayStr={todayStr}
                       privacy={state.settings.privacyMode}
                       onSelectDay={(d) => setSelectedDayDate(d.date)}
+                      onOpenCalcDrilldown={(key) => {
+                        setPendingCalcDrilldown(key);
+                        setActiveTab('totais');
+                      }}
+                      showValues={calendarShowValues}
+                      onToggleShowValues={handleToggleCalendarShowValues}
                     />
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-4 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingCalcDrilldown('performance');
+                          setActiveTab('totais');
+                        }}
+                        className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                      >
+                        <div>
+                          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">
+                            performance · {formatMonthShortYearFull(anchorYear, anchorMonth)}
+                          </span>
+                          <div
+                            className={`text-base font-bold tabular-nums ${
+                              currentMonthSummary.calculations.performance < 0
+                                ? 'text-[var(--type-saida)]'
+                                : 'text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {formatBRL(currentMonthSummary.calculations.performance, state.settings.privacyMode)}
+                          </div>
+                        </div>
+                        <span className="text-[11px] lowercase text-[var(--text-secondary)]">
+                          {currentMonthSummary.calculations.performanceStatus}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingCalcDrilldown('economizado');
+                          setActiveTab('totais');
+                        }}
+                        className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                      >
+                        <div>
+                          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">economizado</span>
+                          <div className="text-base font-bold tabular-nums text-[var(--text-primary)]">
+                            {currentMonthSummary.calculations.economizadoPercent.toFixed(1).replace('.', ',')}%
+                          </div>
+                        </div>
+                        <span className="text-[11px] lowercase text-[var(--text-secondary)]">
+                          {currentMonthSummary.calculations.economizadoStatus}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingCalcDrilldown('custo');
+                          setActiveTab('totais');
+                        }}
+                        className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                      >
+                        <div>
+                          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">custo de vida</span>
+                          <div className="text-base font-bold tabular-nums text-[var(--text-primary)]">
+                            {formatBRL(currentMonthSummary.calculations.custoDeVida, state.settings.privacyMode)}
+                          </div>
+                        </div>
+                        <span className="text-[11px] lowercase text-[var(--text-secondary)]">
+                          {currentMonthSummary.calculations.custoDeVidaStatus}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingCalcDrilldown('diario');
+                          setActiveTab('totais');
+                        }}
+                        className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+                      >
+                        <div>
+                          <span className="text-[11px] font-medium lowercase text-[var(--text-secondary)]">diário médio</span>
+                          <div className="text-base font-bold tabular-nums text-[var(--text-primary)]">
+                            {formatBRL(currentMonthSummary.calculations.diarioMedio, state.settings.privacyMode)}
+                          </div>
+                        </div>
+                        <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
+                          cota {formatBRL(currentMonthSummary.dailyQuota, state.settings.privacyMode)}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Horizontal multi-month spreadsheet window (3 months side by side) */}
+                    <div className="thin-scroll flex gap-4 overflow-x-auto pb-3">
+                      {visibleMonths.map((summary) => (
+                        <DesktopMonthTable
+                          key={summary.key}
+                          summary={summary}
+                          privacy={state.settings.privacyMode}
+                          onSelectDay={(d) => setSelectedDayDate(d.date)}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             </>
           )}
