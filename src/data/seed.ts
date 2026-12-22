@@ -39,6 +39,7 @@ export function createEmptyState(referenceDate?: string): FinanceState {
       aiEnabled: false,
       aiModel: 'gemini-4-hydrogen',
       aiReplyMode: 'texto',
+      floatingAssistantButton: true,
     },
     tags: [],
     cards: [],

@@ -1177,6 +1177,42 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           </button>
         </div>
 
+        {/* Toggle Floating Assistant Button */}
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[var(--text-primary)]">
+              Botão flutuante na tela
+            </p>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Arrastável nas bordas e se recolhe ao navegar
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.floatingAssistantButton ?? true}
+            aria-label="Botão flutuante na tela"
+            onClick={() => {
+              const current = settings.floatingAssistantButton ?? true;
+              triggerHaptic('light');
+              onUpdateSettings({ floatingAssistantButton: !current });
+            }}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              (settings.floatingAssistantButton ?? true)
+                ? 'bg-[var(--accent-primary)]'
+                : 'bg-[var(--border-strong)]'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                (settings.floatingAssistantButton ?? true)
+                  ? 'translate-x-5.5'
+                  : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
         {/* Gemini Model Selector */}
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-[var(--text-primary)]">

@@ -68,8 +68,10 @@ import { Wrapped2026Module } from './components/modules/Wrapped2026Module';
 import { SearchExportModule } from './components/modules/SearchExportModule';
 import { SettingsModule } from './components/modules/SettingsModule';
 import { AssistantModule } from './components/modules/AssistantModule';
+import { FloatingAssistantButton } from './components/FloatingAssistantButton';
 import { TypeBadge } from './components/TypeBadge';
 import { hasGeminiApiKey } from './data/aiSecrets';
+import { buildProactiveAlerts } from './utils/assistantEngine';
 import type { ChatActionDraft } from './types/chat';
 
 const MOBILE_SALDOS_COL_KEY = 'horizonte_mobile_saldos_col';
@@ -450,6 +452,12 @@ export default function App() {
     return m.days.find((d) => d.date === todayStr)?.runningBalance ?? state.settings.initialBalance;
   }, [state, todayYM.year, todayYM.month, todayStr]);
 
+  // Subtle proactive alert indicator for FloatingAssistantButton
+  const hasAssistantAlerts = useMemo(
+    () => buildProactiveAlerts(state, todayStr).length > 0,
+    [state, todayStr]
+  );
+
   // Navigation helpers
   const shiftMonth = (delta: number) => {
     const next = addMonthsToYM(anchorYear, anchorMonth, delta);
@@ -742,6 +750,7 @@ export default function App() {
             onNextMonth={() => shiftMonth(1)}
             onGoToday={handleGoToday}
             onOpenAssistant={handleOpenAssistant}
+            showAssistantButton={state.settings.floatingAssistantButton === false}
             onOpenHorizon={() => setHorizonOpen(true)}
             onOpenMonthPicker={() => setMonthPickerOpen(true)}
           />
@@ -1193,6 +1202,22 @@ export default function App() {
           onOpenAdd={() => handleOpenAdd(todayStr, 'diario')}
         />
       )}
+
+      {/* Draggable Floating Assistant Button (auto-docks to edges, auto-hides over modals & chat) */}
+      <FloatingAssistantButton
+        visible={
+          (state.settings.floatingAssistantButton ?? true) &&
+          !isAssistantOpen &&
+          !entrySheetOpen &&
+          !selectedDayDate &&
+          !horizonOpen &&
+          !reconcileOpen &&
+          !monthPickerOpen
+        }
+        onOpen={handleOpenAssistant}
+        hasAlert={hasAssistantAlerts}
+        aiActive={Boolean(state.settings.aiEnabled)}
+      />
 
       {/* Sheets & Modals */}
       <EntrySheet

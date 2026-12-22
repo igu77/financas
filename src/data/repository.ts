@@ -50,6 +50,7 @@ function normalizeState(parsed: Partial<FinanceState>, fallback: FinanceState): 
         typeof parsed.settings?.displayName === 'string'
           ? parsed.settings.displayName
           : undefined,
+      floatingAssistantButton: parsed.settings?.floatingAssistantButton ?? true,
     },
     updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : fallback.updatedAt,
   };

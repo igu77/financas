@@ -175,6 +175,7 @@ interface MobileHeaderProps {
   onNextMonth: () => void;
   onGoToday: () => void;
   onOpenAssistant: () => void;
+  showAssistantButton?: boolean;
   onOpenHorizon: () => void;
   onOpenMonthPicker: () => void;
 }
@@ -191,6 +192,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   onNextMonth,
   onGoToday,
   onOpenAssistant,
+  showAssistantButton = false,
   onOpenHorizon,
   onOpenMonthPicker,
 }) => {
@@ -207,18 +209,20 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
         >
           <TodayCalendarIcon day={todayDay} size="md" />
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('light');
-            onOpenAssistant();
-          }}
-          aria-label="Abrir Horizonte IA"
-          title="Horizonte IA"
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--accent-primary)] transition-colors active:bg-[var(--bg-subtle)]"
-        >
-          <Bot className="h-[19px] w-[19px]" />
-        </button>
+        {showAssistantButton && (
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              onOpenAssistant();
+            }}
+            aria-label="Abrir Horizonte IA"
+            title="Horizonte IA"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--accent-primary)] transition-colors active:bg-[var(--bg-subtle)]"
+          >
+            <Bot className="h-[19px] w-[19px]" />
+          </button>
+        )}
       </div>
 
       <div className="flex min-w-0 items-center justify-center gap-0.5">

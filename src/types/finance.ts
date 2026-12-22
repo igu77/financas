@@ -207,6 +207,7 @@ export interface AppSettings {
   aiEnabled?: boolean; // Optional Gemini cloud replies (default false = local engine only)
   aiModel?: 'gemini-4-hydrogen' | 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
   aiReplyMode?: 'texto' | 'audio';
+  floatingAssistantButton?: boolean; // Draggable floating button for Horizonte IA (default true)
 }
 
 export interface WhatIfScenario {
