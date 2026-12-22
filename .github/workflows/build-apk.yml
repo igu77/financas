@@ -10,6 +10,8 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -34,7 +36,14 @@ jobs:
             npm install
           fi
 
+      - name: Run QA checks (lint & unit tests)
+        run: npm run lint && npm test
+
       - name: Build web assets
+        env:
+          VITE_APP_VERSION: 1.0.${{ github.run_number }}
+          VITE_APP_VERSION_CODE: ${{ github.run_number }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
 
       - name: Add Android platform if missing
@@ -89,6 +98,7 @@ jobs:
             fi
             echo "apk_path=android/$APK_PATH" >> "$GITHUB_OUTPUT"
             echo "artifact_name=horizonte-de-saldos-release" >> "$GITHUB_OUTPUT"
+            echo "is_signed_release=true" >> "$GITHUB_OUTPUT"
           else
             echo "Signing secrets not configured: building debug APK."
             ./gradlew --no-daemon assembleDebug
@@ -100,6 +110,7 @@ jobs:
             fi
             echo "apk_path=android/$APK_PATH" >> "$GITHUB_OUTPUT"
             echo "artifact_name=horizonte-de-saldos-debug" >> "$GITHUB_OUTPUT"
+            echo "is_signed_release=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload APK artifact
@@ -109,3 +120,44 @@ jobs:
           path: ${{ steps.build.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish signed APK to GitHub Releases
+        if: steps.build.outputs.is_signed_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_PATH: ${{ steps.build.outputs.apk_path }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+          VERSION_CODE: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          TAG="v${VERSION_NAME}"
+          RELEASE_APK="${RUNNER_TEMP}/horizonte-de-saldos-${TAG}.apk"
+          cp "$APK_PATH" "$RELEASE_APK"
+          trap 'rm -f "$RELEASE_APK"' EXIT
+
+          NOTES=$(cat <<EOF
+          ## Horizonte de Saldos ${TAG}
+
+          - **Versão:** \`${VERSION_NAME}\` (build \`${VERSION_CODE}\`)
+          - **Commit:** \`${COMMIT_SHA}\`
+          - **Tipo:** APK Release assinado (atualiza diretamente sobre versões anteriores assinadas com a mesma keystore, preservando os dados locais).
+
+          ### Como instalar ou atualizar no Android
+          1. Baixe o arquivo **horizonte-de-saldos-${TAG}.apk** nos anexos abaixo.
+          2. Toque no arquivo baixado e confirme a instalação/atualização.
+          EOF
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RELEASE_APK" --clobber
+            gh release edit "$TAG" \
+              --title "Horizonte de Saldos ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          else
+            gh release create "$TAG" "$RELEASE_APK" \
+              --target "$COMMIT_SHA" \
+              --title "Horizonte de Saldos ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          fi

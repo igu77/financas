@@ -8,9 +8,12 @@ import {
   ClipboardPaste,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
+  Info,
   Moon,
+  RefreshCw,
   RotateCcw,
   Send,
   Share2,
@@ -27,6 +30,14 @@ import {
   buildNotificationSchedule,
   normalizeNotificationSettings,
 } from '../../utils/notifications';
+import {
+  checkForAppUpdate,
+  formatFileSizeMB,
+  formatReleaseDateBR,
+  getAppVersionInfo,
+  getReleasesPageUrl,
+  type UpdateCheckResult,
+} from '../../utils/appVersion';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import {
   checkNativeNotificationPermission,
@@ -111,6 +122,30 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const nativePlatform = isNativePlatform();
   const canShareBackup =
     nativePlatform || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+
+  // App version & GitHub Releases update check (public API, zero PAT)
+  const versionInfo = useMemo(() => getAppVersionInfo(), []);
+  const releasesPageUrl = useMemo(
+    () => getReleasesPageUrl(versionInfo.githubRepo),
+    [versionInfo.githubRepo]
+  );
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+
+  const handleCheckUpdates = async () => {
+    if (checkingUpdate) return;
+    triggerHaptic('light');
+    setCheckingUpdate(true);
+    try {
+      const result = await checkForAppUpdate(versionInfo);
+      setUpdateResult(result);
+      if (result.status === 'update-available' || result.status === 'up-to-date') {
+        triggerHaptic('success');
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   // Smart notifications state & options
   const notif = useMemo(
@@ -1029,6 +1064,172 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           >
             {backupFeedback.message}
           </p>
+        )}
+      </section>
+
+      {/* Version & Updates (discreet footer card) */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Info className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Versão e atualizações</h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+                v{versionInfo.version}
+              </span>
+              {versionInfo.versionCode !== null ? (
+                <span className="tabular-nums"> (build {versionInfo.versionCode})</span>
+              ) : versionInfo.isDevBuild ? (
+                <span> · build local</span>
+              ) : null}
+              <span> · {nativePlatform ? 'Android' : 'Web / PWA'}</span>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleCheckUpdates()}
+            disabled={checkingUpdate}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+            {checkingUpdate ? 'Verificando...' : 'Verificar atualizações'}
+          </button>
+        </div>
+
+        {updateResult?.status === 'update-available' && (
+          <div
+            role="status"
+            className="flex flex-col gap-2.5 rounded-xl border border-[var(--accent-primary)]/30 bg-[var(--accent-primary-soft)] p-3"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-xs font-bold text-[var(--text-primary)]">
+                Nova versão disponível: <span className="tabular-nums">v{updateResult.release.version}</span>
+              </p>
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {[
+                  formatReleaseDateBR(updateResult.release.publishedAt),
+                  formatFileSizeMB(updateResult.release.apkSizeBytes),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={updateResult.release.apkDownloadUrl ?? updateResult.release.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--accent-cta)] px-3.5 text-xs font-semibold text-[var(--text-inverse)] hover:opacity-90"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {updateResult.release.apkDownloadUrl
+                  ? `Baixar APK (v${updateResult.release.version})`
+                  : 'Abrir atualização'}
+              </a>
+              <a
+                href={updateResult.release.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Notas da versão
+              </a>
+            </div>
+
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              A instalação do APK assinado atualiza o app mantendo seus dados locais preservados.
+            </p>
+          </div>
+        )}
+
+        {updateResult?.status === 'up-to-date' && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--status-green-bg)] px-3 py-2 text-xs font-medium text-[var(--status-green-text)]"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              Você já está na versão mais recente (v{updateResult.release.version}).
+            </span>
+            <a
+              href={updateResult.release.releaseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+            >
+              Ver no GitHub
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        )}
+
+        {updateResult?.status === 'no-release' && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]"
+          >
+            <span>Nenhuma release pública publicada ainda para este repositório.</span>
+            {updateResult.releasesUrl && (
+              <a
+                href={updateResult.releasesUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[var(--text-primary)] underline underline-offset-2"
+              >
+                Abrir Releases
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+        )}
+
+        {updateResult?.status === 'unconfigured' && (
+          <p
+            role="status"
+            className="rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]"
+          >
+            Build local (v{versionInfo.version}). A verificação automática pelo GitHub Releases é ativada nos builds gerados pelo CI.
+          </p>
+        )}
+
+        {updateResult?.status === 'error' && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--status-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--status-danger-text)]"
+          >
+            <span>{updateResult.message}</span>
+            {updateResult.releasesUrl && (
+              <a
+                href={updateResult.releasesUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 font-semibold underline underline-offset-2"
+              >
+                GitHub Releases
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+        )}
+
+        {!updateResult && releasesPageUrl && (
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-[11px] text-[var(--text-secondary)]">
+            <span>Atualizações publicadas automaticamente via GitHub Releases.</span>
+            <a
+              href={releasesPageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--text-primary)] hover:underline"
+            >
+              Ver releases
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
         )}
       </section>
 
