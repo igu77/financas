@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Bot,
   Calculator,
   ChevronLeft,
   ChevronRight,
@@ -173,11 +174,12 @@ interface MobileHeaderProps {
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onGoToday: () => void;
+  onOpenAssistant: () => void;
   onOpenHorizon: () => void;
   onOpenMonthPicker: () => void;
 }
 
-/** Mobile top bar matching screenshots 1, 2, 3 with balanced privacy toggle */
+/** Mobile top bar matching screenshots 1, 2, 3 with balanced shortcuts */
 export const MobileHeader: React.FC<MobileHeaderProps> = ({
   year,
   month,
@@ -188,6 +190,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   onPrevMonth,
   onNextMonth,
   onGoToday,
+  onOpenAssistant,
   onOpenHorizon,
   onOpenMonthPicker,
 }) => {
@@ -195,14 +198,26 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
 
   return (
     <header className="no-print pt-safe px-safe sticky top-0 z-30 flex min-h-[calc(56px+env(safe-area-inset-top,0px))] items-center justify-between gap-1 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 px-2 backdrop-blur-md md:hidden">
-      <div className="flex shrink-0 items-center">
+      <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           onClick={onGoToday}
           aria-label="Ir para hoje"
-          className="flex h-10 w-10 items-center justify-center rounded-xl transition-colors active:bg-[var(--bg-subtle)]"
+          className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors active:bg-[var(--bg-subtle)]"
         >
           <TodayCalendarIcon day={todayDay} size="md" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('light');
+            onOpenAssistant();
+          }}
+          aria-label="Abrir Horizonte IA"
+          title="Horizonte IA"
+          className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--accent-primary)] transition-colors active:bg-[var(--bg-subtle)]"
+        >
+          <Bot className="h-[19px] w-[19px]" />
         </button>
       </div>
 

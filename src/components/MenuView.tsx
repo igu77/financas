@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Bot,
   ChevronRight,
   CreditCard,
   GitBranch,
@@ -19,6 +20,7 @@ interface MenuViewProps {
   debtsCount: number;
   subscriptionsCount: number;
   scenariosCount: number;
+  aiActive?: boolean;
 }
 
 export const MenuView: React.FC<MenuViewProps> = ({
@@ -28,6 +30,7 @@ export const MenuView: React.FC<MenuViewProps> = ({
   debtsCount,
   subscriptionsCount,
   scenariosCount,
+  aiActive = false,
 }) => {
   const items: Array<{
     id: MenuModule;
@@ -36,6 +39,14 @@ export const MenuView: React.FC<MenuViewProps> = ({
     icon: React.ReactNode;
     accent?: string;
   }> = [
+    {
+      id: 'assistente',
+      title: 'Assistente (Horizonte IA)',
+      subtitle: aiActive
+        ? 'Gemini ativo + motor local'
+        : 'Motor local offline · perguntas e avisos',
+      icon: <Bot className="h-5 w-5 text-[var(--accent-primary)]" />,
+    },
     {
       id: 'cartoes',
       title: 'Cartões de crédito',

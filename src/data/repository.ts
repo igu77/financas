@@ -38,7 +38,18 @@ function normalizeState(parsed: Partial<FinanceState>, fallback: FinanceState): 
         ...(parsed.settings?.notifications ?? {}),
       },
       hapticsEnabled: parsed.settings?.hapticsEnabled ?? true,
+      aiEnabled: parsed.settings?.aiEnabled ?? false,
+      aiModel:
+        parsed.settings?.aiModel === 'gemini-2.5-flash-lite'
+          ? 'gemini-2.5-flash-lite'
+          : 'gemini-2.5-flash',
+      aiReplyMode: parsed.settings?.aiReplyMode === 'audio' ? 'audio' : 'texto',
+      displayName:
+        typeof parsed.settings?.displayName === 'string'
+          ? parsed.settings.displayName
+          : undefined,
     },
+    updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : fallback.updatedAt,
   };
 }
 
@@ -60,7 +71,11 @@ class LocalStorageFinanceRepository implements FinanceRepository {
 
   save(state: FinanceState): void {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const payload: FinanceState = {
+        ...state,
+        updatedAt: new Date().toISOString(),
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Quota exceeded or restricted storage; keep app interactive in memory
     }

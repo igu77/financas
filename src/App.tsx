@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bot,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -66,7 +67,10 @@ import { WhatIfModule } from './components/modules/WhatIfModule';
 import { Wrapped2026Module } from './components/modules/Wrapped2026Module';
 import { SearchExportModule } from './components/modules/SearchExportModule';
 import { SettingsModule } from './components/modules/SettingsModule';
+import { AssistantModule } from './components/modules/AssistantModule';
 import { TypeBadge } from './components/TypeBadge';
+import { hasGeminiApiKey } from './data/aiSecrets';
+import type { ChatActionDraft } from './types/chat';
 
 const MOBILE_SALDOS_COL_KEY = 'horizonte_mobile_saldos_col';
 const SALDOS_VIEW_MODE_KEY = 'horizonte_saldos_view_mode';
@@ -188,6 +192,45 @@ export default function App() {
   const [pendingCalcDrilldown, setPendingCalcDrilldown] = useState<CalcDrilldownKey | null>(null);
   const [initialEditPurchaseId, setInitialEditPurchaseId] = useState<string | null>(null);
   const handleClearInitialEditPurchase = useCallback(() => setInitialEditPurchaseId(null), []);
+
+  // Horizonte IA quick-access return target
+  const assistantReturnRef = useRef<{ tab: AppTab; module: MenuModule } | null>(null);
+  const isAssistantOpen = activeTab === 'menu' && menuModule === 'assistente';
+
+  const handleOpenAssistant = useCallback(() => {
+    if (activeTab === 'menu' && menuModule === 'assistente') return;
+    assistantReturnRef.current = { tab: activeTab, module: menuModule };
+    setActiveTab('menu');
+    setMenuModule('assistente');
+  }, [activeTab, menuModule]);
+
+  const handleBackFromAssistant = useCallback(() => {
+    const target = assistantReturnRef.current;
+    assistantReturnRef.current = null;
+    if (target) {
+      setActiveTab(target.tab);
+      setMenuModule(target.module);
+    } else {
+      setActiveTab('menu');
+      setMenuModule('hub');
+    }
+  }, []);
+
+  const handleQuickAddFromAssistant = useCallback(
+    (draft: ChatActionDraft) => {
+      store.addEntry({
+        type: draft.type,
+        title: draft.title,
+        amount: draft.amount,
+        date: draft.date,
+        status: draft.status,
+        tagIds: draft.tagIds,
+        frequency: 'unica',
+        recurrenceMode: 'unica',
+      });
+    },
+    [store]
+  );
 
   const executeShortcutAction = useCallback(
     (payloadOrAction: NativeShortcutAction | { action: NativeShortcutAction; date?: string }) => {
@@ -344,6 +387,13 @@ export default function App() {
         return true;
       }
       if (s.activeTab === 'menu' && s.menuModule !== 'hub') {
+        if (s.menuModule === 'assistente' && assistantReturnRef.current) {
+          const target = assistantReturnRef.current;
+          assistantReturnRef.current = null;
+          setActiveTab(target.tab);
+          setMenuModule(target.module);
+          return true;
+        }
         setMenuModule('hub');
         return true;
       }
@@ -484,8 +534,9 @@ export default function App() {
       <DesktopSidebar
         activeTab={activeTab}
         onChangeTab={(tab) => {
+          assistantReturnRef.current = null;
           setActiveTab(tab);
-          if (tab !== 'menu') setMenuModule('hub');
+          setMenuModule('hub');
         }}
         onOpenAdd={() => handleOpenAdd(todayStr, 'diario')}
         onGoToday={handleGoToday}
@@ -538,7 +589,11 @@ export default function App() {
         <header className="no-print hidden h-16 shrink-0 items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 md:flex">
           <div className="flex shrink-0 items-center gap-3">
             <h1 className="text-[18px] font-bold lowercase tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
-              {activeTab === 'menu' && menuModule !== 'hub' ? menuModule : activeTab}
+              {activeTab === 'menu' && menuModule !== 'hub'
+                ? menuModule === 'assistente'
+                  ? 'horizonte ia'
+                  : menuModule
+                : activeTab}
             </h1>
             {activeTab === 'saldos' && (
               <SaldosViewToggle
@@ -596,6 +651,19 @@ export default function App() {
 
           {/* Discreet desktop utility actions */}
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenAssistant}
+              title="Assistente financeiro Horizonte IA"
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors ${
+                isAssistantOpen
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-primary)]'
+              }`}
+            >
+              <Bot className="h-3.5 w-3.5" />
+              horizonte ia
+            </button>
             <button
               type="button"
               onClick={() => setReconcileOpen(true)}
@@ -657,24 +725,27 @@ export default function App() {
           </div>
         </header>
 
-        {/* Mobile Top Bar */}
-        <MobileHeader
-          year={anchorYear}
-          month={anchorMonth}
-          todayStr={todayStr}
-          horizonTiers={horizonTiers}
-          privacyMode={state.settings.privacyMode}
-          onTogglePrivacy={() =>
-            store.updateSettings({
-              privacyMode: !state.settings.privacyMode,
-            })
-          }
-          onPrevMonth={() => shiftMonth(-1)}
-          onNextMonth={() => shiftMonth(1)}
-          onGoToday={handleGoToday}
-          onOpenHorizon={() => setHorizonOpen(true)}
-          onOpenMonthPicker={() => setMonthPickerOpen(true)}
-        />
+        {/* Mobile Top Bar (hidden during full-screen Horizonte IA chat) */}
+        {!isAssistantOpen && (
+          <MobileHeader
+            year={anchorYear}
+            month={anchorMonth}
+            todayStr={todayStr}
+            horizonTiers={horizonTiers}
+            privacyMode={state.settings.privacyMode}
+            onTogglePrivacy={() =>
+              store.updateSettings({
+                privacyMode: !state.settings.privacyMode,
+              })
+            }
+            onPrevMonth={() => shiftMonth(-1)}
+            onNextMonth={() => shiftMonth(1)}
+            onGoToday={handleGoToday}
+            onOpenAssistant={handleOpenAssistant}
+            onOpenHorizon={() => setHorizonOpen(true)}
+            onOpenMonthPicker={() => setMonthPickerOpen(true)}
+          />
+        )}
 
         {/* === ACTIVE VIEW === */}
         <main className="min-w-0 flex-1 bg-[var(--bg-canvas)]">
@@ -862,12 +933,33 @@ export default function App() {
             <>
               {menuModule === 'hub' && (
                 <MenuView
-                  onSelectModule={setMenuModule}
+                  onSelectModule={(mod) => {
+                    if (mod === 'assistente') {
+                      assistantReturnRef.current = { tab: 'menu', module: 'hub' };
+                    }
+                    setMenuModule(mod);
+                  }}
                   cardsCount={state.cards.length}
                   goalsCount={state.goals.length}
                   debtsCount={state.debts.length}
                   subscriptionsCount={subscriptionsList.length}
                   scenariosCount={state.scenarios.length}
+                  aiActive={Boolean(state.settings.aiEnabled && hasGeminiApiKey())}
+                />
+              )}
+
+              {menuModule === 'assistente' && (
+                <AssistantModule
+                  state={state}
+                  todayStr={todayStr}
+                  onBack={handleBackFromAssistant}
+                  onOpenSettings={() => {
+                    assistantReturnRef.current = null;
+                    setActiveTab('menu');
+                    setMenuModule('configuracoes');
+                  }}
+                  onQuickAddEntry={handleQuickAddFromAssistant}
+                  onUpdateSettings={store.updateSettings}
                 />
               )}
 
@@ -1089,15 +1181,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Fixed Bottom Navigation */}
-      <MobileBottomNav
-        activeTab={activeTab}
-        onChangeTab={(tab) => {
-          setActiveTab(tab);
-          if (tab !== 'menu') setMenuModule('hub');
-        }}
-        onOpenAdd={() => handleOpenAdd(todayStr, 'diario')}
-      />
+      {/* Mobile Fixed Bottom Navigation (hidden during full-screen Horizonte IA chat) */}
+      {!isAssistantOpen && (
+        <MobileBottomNav
+          activeTab={activeTab}
+          onChangeTab={(tab) => {
+            assistantReturnRef.current = null;
+            setActiveTab(tab);
+            setMenuModule('hub');
+          }}
+          onOpenAdd={() => handleOpenAdd(todayStr, 'diario')}
+        />
+      )}
 
       {/* Sheets & Modals */}
       <EntrySheet

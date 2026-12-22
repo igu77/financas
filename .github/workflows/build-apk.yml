@@ -61,6 +61,16 @@ jobs:
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
+      - name: Cache Gradle dependencies and wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package.json', 'scripts/apply-android-native.mjs') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Build APK (release if signing secrets exist, else debug)
         id: build
         working-directory: android
@@ -71,6 +81,19 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          run_gradle() {
+            local attempt=1
+            local max_attempts=2
+            until ./gradlew "$@"; do
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "Gradle failed after ${max_attempts} attempts."
+                return 1
+              fi
+              echo "Gradle attempt ${attempt} failed; retrying in 15s..."
+              attempt=$((attempt + 1))
+              sleep 15
+            done
+          }
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && \
              [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && \
              [ -n "$ANDROID_KEY_ALIAS" ] && \
@@ -80,7 +103,7 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
             trap 'rm -f "$KEYSTORE_PATH"' EXIT
 
-            ./gradlew --no-daemon assembleRelease \
+            run_gradle --no-daemon assembleRelease \
               -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
               -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
@@ -101,7 +124,7 @@ jobs:
             echo "is_signed_release=true" >> "$GITHUB_OUTPUT"
           else
             echo "Signing secrets not configured: building debug APK."
-            ./gradlew --no-daemon assembleDebug
+            run_gradle --no-daemon assembleDebug
 
             APK_PATH="$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
             if [ -z "$APK_PATH" ]; then

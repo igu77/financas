@@ -27,6 +27,7 @@ export type AppTab = 'saldos' | 'totais' | 'tags' | 'menu';
 
 export type MenuModule =
   | 'hub'
+  | 'assistente'
   | 'cartoes'
   | 'assinaturas'
   | 'metas'
@@ -202,6 +203,10 @@ export interface AppSettings {
   privacyMode: boolean; // Hides R$ values in Retrospectiva / optional global toggle
   notifications?: NotificationSettings;
   hapticsEnabled?: boolean; // Native tactile feedback on Android (default true)
+  displayName?: string; // Optional first name for Horizonte IA greeting
+  aiEnabled?: boolean; // Optional Gemini cloud replies (default false = local engine only)
+  aiModel?: 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
+  aiReplyMode?: 'texto' | 'audio';
 }
 
 export interface WhatIfScenario {
@@ -216,6 +221,7 @@ export interface WhatIfScenario {
 
 export interface FinanceState {
   version: number;
+  updatedAt?: string; // ISO timestamp for future cloud sync reconciliation
   entries: FinanceEntry[];
   tags: TagItem[];
   cards: CreditCard[];

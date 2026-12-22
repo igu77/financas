@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  Bot,
   Check,
   ClipboardPaste,
   Copy,
@@ -12,13 +13,16 @@ import {
   Eye,
   EyeOff,
   Info,
+  KeyRound,
   Moon,
   RefreshCw,
   RotateCcw,
   Send,
   Share2,
   Smartphone,
+  Sparkles,
   Sun,
+  Trash2,
   Upload,
   Vibrate,
   X,
@@ -49,6 +53,13 @@ import {
   type NativeNotificationPermissionResult,
 } from '../../native/widgetBridge';
 import { setHapticsEnabled, triggerHaptic } from '../../native/haptics';
+import {
+  clearGeminiApiKey,
+  getGeminiApiKey,
+  setGeminiApiKey,
+} from '../../data/aiSecrets';
+import { chatRepository } from '../../data/chatRepository';
+import { testGeminiConnection, type GeminiModelId } from '../../utils/geminiClient';
 import { getTierCellStyle } from '../TypeBadge';
 import { AppDatePicker } from '../AppDatePicker';
 import { AppSelect, type AppSelectOption } from '../AppSelect';
@@ -122,6 +133,77 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const nativePlatform = isNativePlatform();
   const canShareBackup =
     nativePlatform || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+
+  // Horizonte IA settings (device-local API key, never stored in FinanceState)
+  const [geminiKeyInput, setGeminiKeyInput] = useState<string>(() => getGeminiApiKey());
+  const [savedKeyPresent, setSavedKeyPresent] = useState<boolean>(() => getGeminiApiKey().length > 0);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [testingGemini, setTestingGemini] = useState(false);
+  const [aiFeedback, setAiFeedback] = useState<{ kind: FeedbackKind; message: string } | null>(null);
+
+  const aiModelOptions = useMemo<AppSelectOption[]>(
+    () => [
+      { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash — equilibrado' },
+      { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite — mais rápido' },
+    ],
+    []
+  );
+
+  const handleSaveGeminiKey = () => {
+    const trimmed = geminiKeyInput.trim();
+    if (!trimmed) {
+      setAiFeedback({ kind: 'error', message: 'Digite ou cole sua chave da API do Gemini antes de salvar.' });
+      return;
+    }
+    setGeminiApiKey(trimmed);
+    setSavedKeyPresent(true);
+    triggerHaptic('success');
+    setAiFeedback({
+      kind: 'success',
+      message: 'Chave salva somente neste dispositivo. Ela nunca é incluída no backup JSON.',
+    });
+  };
+
+  const handleRemoveGeminiKey = () => {
+    clearGeminiApiKey();
+    setGeminiKeyInput('');
+    setSavedKeyPresent(false);
+    triggerHaptic('medium');
+    setAiFeedback({
+      kind: 'neutral',
+      message: 'Chave removida deste dispositivo. O Horizonte IA continuará funcionando no modo local offline.',
+    });
+  };
+
+  const handleTestGeminiKey = async () => {
+    if (testingGemini) return;
+    const keyToTest = geminiKeyInput.trim() || getGeminiApiKey();
+    if (!keyToTest) {
+      setAiFeedback({ kind: 'error', message: 'Informe uma chave da API do Gemini para testar.' });
+      return;
+    }
+    setTestingGemini(true);
+    setAiFeedback(null);
+    try {
+      const model: GeminiModelId =
+        settings.aiModel === 'gemini-2.5-flash-lite'
+          ? 'gemini-2.5-flash-lite'
+          : 'gemini-2.5-flash';
+      const result = await testGeminiConnection(keyToTest, model);
+      if (result.ok) {
+        triggerHaptic('success');
+        if (geminiKeyInput.trim() !== getGeminiApiKey()) {
+          setGeminiApiKey(keyToTest);
+          setSavedKeyPresent(true);
+        }
+        setAiFeedback({ kind: 'success', message: result.message });
+      } else {
+        setAiFeedback({ kind: 'error', message: result.message });
+      }
+    } finally {
+      setTestingGemini(false);
+    }
+  };
 
   // App version & GitHub Releases update check (public API, zero PAT)
   const versionInfo = useMemo(() => getAppVersionInfo(), []);
@@ -295,9 +377,19 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     });
   };
 
+  const buildBackupJSON = (): string => {
+    const chatThreads = chatRepository.exportThreads();
+    const payload = {
+      ...state,
+      updatedAt: state.updatedAt ?? new Date().toISOString(),
+      ...(chatThreads.length > 0 ? { chatThreads } : {}),
+    };
+    return JSON.stringify(payload, null, 2);
+  };
+
   const handleExportBackup = async () => {
     const fileName = `horizonte-backup-${todayStr}.json`;
-    const json = JSON.stringify(state, null, 2);
+    const json = buildBackupJSON();
 
     if (nativePlatform) {
       try {
@@ -334,7 +426,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   };
 
   const handleCopyBackup = async () => {
-    const json = JSON.stringify(state, null, 2);
+    const json = buildBackupJSON();
     const ok = await copyTextWithFallback(json);
     if (ok) {
       triggerHaptic('success');
@@ -348,7 +440,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
   const handleShareBackup = async () => {
     const fileName = `horizonte-backup-${todayStr}.json`;
-    const json = JSON.stringify(state, null, 2);
+    const json = buildBackupJSON();
 
     if (nativePlatform) {
       try {
@@ -968,12 +1060,189 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         </div>
       </section>
 
+      {/* Assistente (Horizonte IA) */}
+      <section className="flex flex-col gap-3.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Bot className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Assistente (Horizonte IA)
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Motor local offline sempre ativo. Opcionalmente conecte sua chave da API do Gemini para respostas abertas.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+              settings.aiEnabled && savedKeyPresent
+                ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {settings.aiEnabled && savedKeyPresent ? 'Gemini ativo' : 'Offline · Local'}
+          </span>
+        </div>
+
+        {/* Display Name */}
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="ai-display-name"
+            className="text-xs font-semibold text-[var(--text-primary)]"
+          >
+            Seu nome na saudação
+          </label>
+          <input
+            id="ai-display-name"
+            type="text"
+            value={settings.displayName ?? ''}
+            onChange={(e) =>
+              onUpdateSettings({ displayName: e.target.value })
+            }
+            placeholder="Ex.: Renato"
+            maxLength={40}
+            className="min-h-[42px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-primary)]"
+          />
+        </div>
+
+        {/* Toggle Gemini */}
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[var(--text-primary)]">
+              Ativar respostas com Gemini
+            </p>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Quando sem internet ou sem chave, cai automaticamente no motor local.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(settings.aiEnabled)}
+            aria-label="Ativar respostas com Gemini"
+            onClick={() => {
+              triggerHaptic('light');
+              onUpdateSettings({ aiEnabled: !settings.aiEnabled });
+            }}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              settings.aiEnabled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-strong)]'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                settings.aiEnabled ? 'translate-x-5.5' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Gemini Model Selector */}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-semibold text-[var(--text-primary)]">
+            Modelo do Gemini
+          </span>
+          <AppSelect
+            value={settings.aiModel ?? 'gemini-2.5-flash'}
+            options={aiModelOptions}
+            onChange={(val) =>
+              onUpdateSettings({
+                aiModel:
+                  val === 'gemini-2.5-flash-lite'
+                    ? 'gemini-2.5-flash-lite'
+                    : 'gemini-2.5-flash',
+              })
+            }
+            ariaLabel="Modelo do Gemini"
+          />
+        </div>
+
+        {/* Gemini API Key (isolated local storage) */}
+        <div className="flex flex-col gap-2">
+          <label
+            htmlFor="ai-gemini-key"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            Chave da API do Gemini
+          </label>
+          <div className="flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] pr-1.5 pl-3 focus-within:border-[var(--accent-primary)]">
+            <input
+              id="ai-gemini-key"
+              type={showGeminiKey ? 'text' : 'password'}
+              value={geminiKeyInput}
+              onChange={(e) => setGeminiKeyInput(e.target.value)}
+              placeholder="Cole sua chave AIza..."
+              autoComplete="off"
+              spellCheck={false}
+              className="min-h-[42px] min-w-0 flex-1 bg-transparent font-mono text-xs text-[var(--text-primary)] placeholder:font-sans placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowGeminiKey((v) => !v)}
+              aria-label={showGeminiKey ? 'Ocultar chave' : 'Mostrar chave'}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+            >
+              {showGeminiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            Salva apenas neste dispositivo. Nunca é exportada no backup JSON.
+          </p>
+
+          <div className="flex flex-wrap gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={handleSaveGeminiKey}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-white transition hover:opacity-95"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Salvar chave
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleTestGeminiKey()}
+              disabled={testingGemini}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+            >
+              <Sparkles className={`h-3.5 w-3.5 ${testingGemini ? 'animate-pulse text-[var(--accent-primary)]' : ''}`} />
+              {testingGemini ? 'Testando...' : 'Testar conexão'}
+            </button>
+            {savedKeyPresent && (
+              <button
+                type="button"
+                onClick={handleRemoveGeminiKey}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] px-3 text-xs font-semibold text-[var(--type-saida)] hover:bg-[var(--status-danger-bg)]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remover
+              </button>
+            )}
+          </div>
+
+          {aiFeedback && (
+            <p
+              role="status"
+              className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                aiFeedback.kind === 'error'
+                  ? 'bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]'
+                  : aiFeedback.kind === 'success'
+                    ? 'bg-[var(--status-green-bg)] text-[var(--status-green-text)]'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {aiFeedback.message}
+            </p>
+          )}
+        </div>
+      </section>
+
       {/* Backup & Reset */}
       <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
         <div>
           <h2 className="text-sm font-bold text-[var(--text-primary)]">Backup e dados locais</h2>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Salve, copie ou compartilhe uma cópia dos seus dados e restaure quando precisar.
+            Salve, copie ou compartilhe uma cópia dos seus dados (incluindo conversas do Horizonte IA, sem a chave de API) e restaure quando precisar.
           </p>
         </div>
 

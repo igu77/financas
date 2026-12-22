@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { financeRepository } from '../data/repository';
+import { chatRepository } from '../data/chatRepository';
 import type {
   AppSettings,
   CardPurchase,
@@ -657,6 +658,7 @@ export function useFinanceStore() {
 
   const resetAllData = useCallback(() => {
     const fresh = financeRepository.reset();
+    chatRepository.clearAll();
     setRealState(fresh);
     setSimMode(false);
     setSimState(null);
@@ -666,6 +668,14 @@ export function useFinanceStore() {
   const importBackupJSON = useCallback(
     (json: string) => {
       const restored = financeRepository.importJSON(json);
+      try {
+        const parsed = JSON.parse(json) as { chatThreads?: unknown };
+        if (Array.isArray(parsed?.chatThreads)) {
+          chatRepository.importThreads(parsed.chatThreads);
+        }
+      } catch {
+        // Already validated by financeRepository.importJSON
+      }
       setRealState(restored);
       pushToast('Backup restaurado com sucesso.');
     },
