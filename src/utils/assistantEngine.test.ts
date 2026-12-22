@@ -11,6 +11,7 @@ import {
   mergeChatThreads,
   pickLatestFinanceState,
 } from '../data/syncContract';
+import { extractGeminiReplyText } from './geminiClient';
 import type { ChatThread } from '../types/chat';
 import type { FinanceState } from '../types/finance';
 
@@ -247,5 +248,40 @@ describe('Horizonte IA — assistantEngine & syncContract', () => {
     const picked = pickLatestFinanceState(olderState, newerState);
     assert.equal(picked.winner, 'remote');
     assert.equal(picked.state.updatedAt, '2026-06-02T08:00:00.000Z');
+  });
+
+  it('7) extractGeminiReplyText extracts text from /v1beta/interactions format', () => {
+    assert.equal(
+      extractGeminiReplyText({ outputs: [{ type: 'text', text: 'OK' }] }),
+      'OK'
+    );
+    assert.equal(
+      extractGeminiReplyText({
+        outputs: [
+          { type: 'thought', text: '' },
+          { type: 'text', text: 'Primeira linha' },
+          { content: { parts: [{ text: 'Segunda linha' }] } },
+        ],
+      }),
+      'Primeira linha\nSegunda linha'
+    );
+  });
+
+  it('8) extractGeminiReplyText extracts text from :generateContent format', () => {
+    assert.equal(
+      extractGeminiReplyText({
+        candidates: [{ content: { parts: [{ text: 'Olá' }] } }],
+      }),
+      'Olá'
+    );
+  });
+
+  it('9) extractGeminiReplyText returns empty string safely on empty or invalid responses', () => {
+    assert.equal(extractGeminiReplyText(null), '');
+    assert.equal(extractGeminiReplyText(undefined), '');
+    assert.equal(extractGeminiReplyText({}), '');
+    assert.equal(extractGeminiReplyText({ outputs: [] }), '');
+    assert.equal(extractGeminiReplyText({ candidates: [{ content: {} }] }), '');
+    assert.equal(extractGeminiReplyText('invalid'), '');
   });
 });

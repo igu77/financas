@@ -90,7 +90,7 @@ export const AssistantModule: React.FC<AssistantModuleProps> = ({
 
   const apiKey = getGeminiApiKey();
   const isGeminiConfigured = Boolean(state.settings.aiEnabled && apiKey);
-  const activeModel = state.settings.aiModel ?? 'gemini-2.5-flash';
+  const activeModel = state.settings.aiModel ?? 'gemini-4-hydrogen';
   const replyMode = state.settings.aiReplyMode ?? 'texto';
   const privacy = state.settings.privacyMode;
   const displayName = state.settings.displayName?.trim() || '';
@@ -376,9 +376,11 @@ export const AssistantModule: React.FC<AssistantModuleProps> = ({
             </div>
             <p className="truncate text-[11px] text-[var(--text-muted)]">
               {isGeminiConfigured
-                ? activeModel === 'gemini-2.5-flash-lite'
-                  ? 'Flash-Lite + motor local'
-                  : 'Flash + motor local'
+                ? activeModel === 'gemini-4-hydrogen'
+                  ? 'Gemini 4 Hydrogen + motor local'
+                  : activeModel === 'gemini-2.5-flash-lite'
+                    ? 'Flash-Lite + motor local'
+                    : 'Flash + motor local'
                 : 'Consultas locais instantâneas'}
             </p>
           </div>

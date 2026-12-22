@@ -205,7 +205,7 @@ export interface AppSettings {
   hapticsEnabled?: boolean; // Native tactile feedback on Android (default true)
   displayName?: string; // Optional first name for Horizonte IA greeting
   aiEnabled?: boolean; // Optional Gemini cloud replies (default false = local engine only)
-  aiModel?: 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
+  aiModel?: 'gemini-4-hydrogen' | 'gemini-2.5-flash' | 'gemini-2.5-flash-lite';
   aiReplyMode?: 'texto' | 'audio';
 }
 

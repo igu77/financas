@@ -59,7 +59,12 @@ import {
   setGeminiApiKey,
 } from '../../data/aiSecrets';
 import { chatRepository } from '../../data/chatRepository';
-import { testGeminiConnection, type GeminiModelId } from '../../utils/geminiClient';
+import {
+  DEFAULT_GEMINI_MODEL,
+  isAqStyleApiKey,
+  testGeminiConnection,
+  type GeminiModelId,
+} from '../../utils/geminiClient';
 import { getTierCellStyle } from '../TypeBadge';
 import { AppDatePicker } from '../AppDatePicker';
 import { AppSelect, type AppSelectOption } from '../AppSelect';
@@ -143,11 +148,30 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
   const aiModelOptions = useMemo<AppSelectOption[]>(
     () => [
+      {
+        value: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen — recomendado',
+        description: 'Compatível com chaves novas (AQ.) do AI Studio',
+      },
       { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash — equilibrado' },
       { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite — mais rápido' },
     ],
     []
   );
+
+  const resolvedAiModel: GeminiModelId =
+    settings.aiModel === 'gemini-2.5-flash' ||
+    settings.aiModel === 'gemini-2.5-flash-lite' ||
+    settings.aiModel === 'gemini-4-hydrogen'
+      ? settings.aiModel
+      : DEFAULT_GEMINI_MODEL;
+
+  const handleGeminiKeyInputChange = (rawValue: string) => {
+    setGeminiKeyInput(rawValue);
+    if (isAqStyleApiKey(rawValue) && resolvedAiModel !== 'gemini-4-hydrogen') {
+      onUpdateSettings({ aiModel: 'gemini-4-hydrogen' });
+    }
+  };
 
   const handleSaveGeminiKey = () => {
     const trimmed = geminiKeyInput.trim();
@@ -155,12 +179,20 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       setAiFeedback({ kind: 'error', message: 'Digite ou cole sua chave da API do Gemini antes de salvar.' });
       return;
     }
+    setGeminiKeyInput(trimmed);
     setGeminiApiKey(trimmed);
     setSavedKeyPresent(true);
+    let switchedModel = false;
+    if (isAqStyleApiKey(trimmed) && resolvedAiModel !== 'gemini-4-hydrogen') {
+      onUpdateSettings({ aiModel: 'gemini-4-hydrogen' });
+      switchedModel = true;
+    }
     triggerHaptic('success');
     setAiFeedback({
       kind: 'success',
-      message: 'Chave salva somente neste dispositivo. Ela nunca é incluída no backup JSON.',
+      message: switchedModel
+        ? 'Chave AQ. salva neste dispositivo e modelo ajustado para Gemini 4 Hydrogen. Ela nunca é incluída no backup JSON.'
+        : 'Chave salva somente neste dispositivo. Ela nunca é incluída no backup JSON.',
     });
   };
 
@@ -182,17 +214,25 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       setAiFeedback({ kind: 'error', message: 'Informe uma chave da API do Gemini para testar.' });
       return;
     }
+    setGeminiKeyInput(keyToTest);
     setTestingGemini(true);
     setAiFeedback(null);
     try {
-      const model: GeminiModelId =
-        settings.aiModel === 'gemini-2.5-flash-lite'
-          ? 'gemini-2.5-flash-lite'
-          : 'gemini-2.5-flash';
-      const result = await testGeminiConnection(keyToTest, model);
+      const effectiveModel: GeminiModelId =
+        isAqStyleApiKey(keyToTest) && resolvedAiModel !== 'gemini-4-hydrogen'
+          ? 'gemini-4-hydrogen'
+          : resolvedAiModel;
+      if (effectiveModel !== resolvedAiModel) {
+        onUpdateSettings({ aiModel: effectiveModel });
+      }
+
+      const result = await testGeminiConnection(keyToTest, effectiveModel);
       if (result.ok) {
         triggerHaptic('success');
-        if (geminiKeyInput.trim() !== getGeminiApiKey()) {
+        if (result.suggestedModel && result.suggestedModel !== effectiveModel) {
+          onUpdateSettings({ aiModel: result.suggestedModel });
+        }
+        if (keyToTest !== getGeminiApiKey()) {
           setGeminiApiKey(keyToTest);
           setSavedKeyPresent(true);
         }
@@ -1143,14 +1183,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             Modelo do Gemini
           </span>
           <AppSelect
-            value={settings.aiModel ?? 'gemini-2.5-flash'}
+            value={resolvedAiModel}
             options={aiModelOptions}
             onChange={(val) =>
               onUpdateSettings({
                 aiModel:
-                  val === 'gemini-2.5-flash-lite'
-                    ? 'gemini-2.5-flash-lite'
-                    : 'gemini-2.5-flash',
+                  val === 'gemini-2.5-flash' ||
+                  val === 'gemini-2.5-flash-lite' ||
+                  val === 'gemini-4-hydrogen'
+                    ? val
+                    : 'gemini-4-hydrogen',
               })
             }
             ariaLabel="Modelo do Gemini"
@@ -1171,8 +1213,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               id="ai-gemini-key"
               type={showGeminiKey ? 'text' : 'password'}
               value={geminiKeyInput}
-              onChange={(e) => setGeminiKeyInput(e.target.value)}
-              placeholder="Cole sua chave AIza..."
+              onChange={(e) => handleGeminiKeyInputChange(e.target.value)}
+              placeholder="Cole sua chave AQ.... ou AIza..."
               autoComplete="off"
               spellCheck={false}
               className="min-h-[42px] min-w-0 flex-1 bg-transparent font-mono text-xs text-[var(--text-primary)] placeholder:font-sans placeholder:text-[var(--text-muted)] focus:outline-none"

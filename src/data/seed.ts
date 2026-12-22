@@ -37,7 +37,7 @@ export function createEmptyState(referenceDate?: string): FinanceState {
       notifications: { ...DEFAULT_NOTIFICATION_SETTINGS },
       hapticsEnabled: true,
       aiEnabled: false,
-      aiModel: 'gemini-2.5-flash',
+      aiModel: 'gemini-4-hydrogen',
       aiReplyMode: 'texto',
     },
     tags: [],

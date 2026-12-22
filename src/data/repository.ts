@@ -40,9 +40,11 @@ function normalizeState(parsed: Partial<FinanceState>, fallback: FinanceState): 
       hapticsEnabled: parsed.settings?.hapticsEnabled ?? true,
       aiEnabled: parsed.settings?.aiEnabled ?? false,
       aiModel:
-        parsed.settings?.aiModel === 'gemini-2.5-flash-lite'
-          ? 'gemini-2.5-flash-lite'
-          : 'gemini-2.5-flash',
+        parsed.settings?.aiModel === 'gemini-2.5-flash' ||
+        parsed.settings?.aiModel === 'gemini-2.5-flash-lite' ||
+        parsed.settings?.aiModel === 'gemini-4-hydrogen'
+          ? parsed.settings.aiModel
+          : 'gemini-4-hydrogen',
       aiReplyMode: parsed.settings?.aiReplyMode === 'audio' ? 'audio' : 'texto',
       displayName:
         typeof parsed.settings?.displayName === 'string'
