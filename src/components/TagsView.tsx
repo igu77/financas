@@ -9,58 +9,22 @@ import {
   getBudgetStatusColor,
   isExpenseEntryForBudget,
 } from '../utils/smartHelpers';
+import { isLightColor, normalizeHexColor } from '../utils/color';
 import { triggerHaptic } from '../native/haptics';
+import { AppColorPicker } from './AppColorPicker';
 import { entryTypeToBadgeKind, TypeBadge } from './TypeBadge';
 
-export const TAG_COLOR_PALETTE: ReadonlyArray<{ hex: string; name: string }> = [
-  { hex: '#FF6B35', name: 'Coral' },
-  { hex: '#EF4444', name: 'Vermelho' },
-  { hex: '#F43F5E', name: 'Rosé' },
-  { hex: '#EC4899', name: 'Rosa' },
-  { hex: '#D946EF', name: 'Fúcsia' },
-  { hex: '#8B5CF6', name: 'Roxo' },
-  { hex: '#6366F1', name: 'Índigo' },
-  { hex: '#3B82F6', name: 'Azul' },
-  { hex: '#0EA5E9', name: 'Celeste' },
-  { hex: '#06B6D4', name: 'Ciano' },
-  { hex: '#14B8A6', name: 'Turquesa' },
-  { hex: '#10B981', name: 'Esmeralda' },
-  { hex: '#22C55E', name: 'Verde' },
-  { hex: '#84CC16', name: 'Lima' },
-  { hex: '#F59E0B', name: 'Âmbar' },
-  { hex: '#64748B', name: 'Ardósia' },
+const PRESET_TAG_COLORS: ReadonlyArray<string> = [
+  '#FF6B35',
+  '#EF4444',
+  '#EC4899',
+  '#8B5CF6',
+  '#3B82F6',
+  '#10B981',
+  '#F59E0B',
 ];
 
-const QUICK_EMOJIS: ReadonlyArray<string> = [
-  '🍔',
-  '🛒',
-  '🚗',
-  '⛽',
-  '🏠',
-  '💊',
-  '🎮',
-  '👕',
-  '✈️',
-  '💼',
-  '🎁',
-  '📱',
-  '🏋️',
-  '🐶',
-  '📚',
-  '🎬',
-];
-
-function normalizeHexColor(value: string): string {
-  const trimmed = value.trim();
-  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
-    return trimmed.toUpperCase();
-  }
-  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
-    const [, r, g, b] = trimmed;
-    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
-  }
-  return TAG_COLOR_PALETTE[0].hex;
-}
+const QUICK_EMOJIS: ReadonlyArray<string> = ['🍔', '🛒', '🚗', '🏠', '🎮', '👕', '✈️'];
 
 interface TagsViewProps {
   tags: TagItem[];
@@ -86,13 +50,14 @@ export const TagsView: React.FC<TagsViewProps> = ({
   const [query, setQuery] = useState('');
   const [period, setPeriod] = useState<'mes' | 'ano'>('mes');
   const [modalOpen, setModalOpen] = useState(false);
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<TagItem | null>(null);
   const [selectedTag, setSelectedTag] = useState<TagItem | null>(null);
 
   // Tag form state
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🍔');
-  const [color, setColor] = useState<string>(TAG_COLOR_PALETTE[0].hex);
+  const [color, setColor] = useState<string>(PRESET_TAG_COLORS[0]);
   const [monthlyBudgetStr, setMonthlyBudgetStr] = useState('');
 
   const sourceEntries = useMemo(() => {
@@ -171,17 +136,22 @@ export const TagsView: React.FC<TagsViewProps> = ({
   );
 
   const normalizedColor = normalizeHexColor(color);
-  const activePreset = TAG_COLOR_PALETTE.find((p) => p.hex === normalizedColor);
-  const isCustomColor = !activePreset;
+  const isCustomColor = !PRESET_TAG_COLORS.includes(normalizedColor);
   const parsedPreviewBudget = parseBRLInput(monthlyBudgetStr);
+
+  const closeTagModal = () => {
+    setColorPickerOpen(false);
+    setModalOpen(false);
+  };
 
   const openNewTag = () => {
     triggerHaptic('light');
     setEditingTag(null);
     setName('');
     setEmoji(QUICK_EMOJIS[tags.length % QUICK_EMOJIS.length]);
-    setColor(TAG_COLOR_PALETTE[tags.length % TAG_COLOR_PALETTE.length].hex);
+    setColor(PRESET_TAG_COLORS[tags.length % PRESET_TAG_COLORS.length]);
     setMonthlyBudgetStr('');
+    setColorPickerOpen(false);
     setModalOpen(true);
   };
 
@@ -196,6 +166,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
         ? maskCurrencyInput(Math.round(t.monthlyBudget * 100).toString())
         : ''
     );
+    setColorPickerOpen(false);
     setModalOpen(true);
   };
 
@@ -230,7 +201,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
         monthlyBudget,
       });
     }
-    setModalOpen(false);
+    closeTagModal();
   };
 
   const selectedTagStats = selectedTag ? tagStats.get(selectedTag.id) : undefined;
@@ -240,7 +211,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3.5 px-4 pt-4 pb-28 md:px-6 md:pt-5 md:pb-12">
-      {/* Modern One UI Header */}
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-[22px] font-bold tracking-tight text-[var(--text-primary)]">
@@ -374,7 +345,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
         )}
       </section>
 
-      {/* Modern Pill Search Bar */}
+      {/* Pill Search Bar */}
       <div className="flex min-h-[44px] items-center gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 shadow-xs transition-colors focus-within:border-[var(--accent-primary)]">
         <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
         <input
@@ -397,7 +368,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
         )}
       </div>
 
-      {/* Modern Tag Cards */}
+      {/* Clean Tag Cards (no left vertical bar, no color names/hex) */}
       {filteredTags.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] px-6 py-12 text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-subtle)] text-[var(--text-muted)]">
@@ -409,7 +380,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
           <p className="mt-1 max-w-xs text-xs text-[var(--text-secondary)]">
             {query
               ? 'Tente outro termo ou limpe o filtro.'
-              : 'Organize seus gastos com cores vibrantes, emojis e limites mensais.'}
+              : 'Organize seus gastos com cores, emojis e limites mensais.'}
           </p>
           {!query && (
             <button
@@ -430,131 +401,113 @@ export const TagsView: React.FC<TagsViewProps> = ({
             return (
               <li
                 key={tag.id}
-                className="group relative flex overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xs transition-all hover:border-[var(--border-strong)]"
+                className="group rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-3 shadow-xs transition-all hover:border-[var(--border-strong)]"
               >
-                {/* Left vibrant color stripe */}
-                <span
-                  aria-hidden="true"
-                  className="w-1.5 shrink-0"
-                  style={{ backgroundColor: safeColor }}
-                />
-
-                <div className="flex min-w-0 flex-1 flex-col px-3 py-3 sm:p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    {/* Clickable main tag area opens drill-down */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('light');
-                        setSelectedTag(tag);
+                <div className="flex items-center justify-between gap-2">
+                  {/* Clickable main tag area opens drill-down */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setSelectedTag(tag);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
+                  >
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-lg sm:h-11 sm:w-11 sm:text-xl"
+                      style={{
+                        backgroundColor: `${safeColor}22`,
+                        border: `1.5px solid ${safeColor}55`,
                       }}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
                     >
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-lg sm:h-11 sm:w-11 sm:text-xl"
-                        style={{
-                          backgroundColor: `${safeColor}22`,
-                          border: `1.5px solid ${safeColor}55`,
-                        }}
-                      >
-                        {tag.emoji}
+                      {tag.emoji}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-[14.5px] font-bold leading-snug text-[var(--text-primary)] sm:text-[15px]">
+                        {tag.name}
                       </span>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-[14.5px] font-bold leading-snug text-[var(--text-primary)] sm:text-[15px]">
-                            {tag.name}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] sm:text-[11.5px]">
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: safeColor }}
-                          />
-                          <span className="truncate">
-                            {items.length === 0
-                              ? 'Sem lançamentos'
-                              : `${items.length} ${items.length === 1 ? 'lançamento' : 'lançamentos'}`}
-                          </span>
-                        </div>
-                      </div>
-
-                      <span className="shrink-0 text-right text-[14px] font-bold tabular-nums text-[var(--text-primary)] sm:text-[15px]">
-                        {formatBRL(total, privacy)}
+                      <span className="mt-0.5 block truncate text-[11.5px] text-[var(--text-secondary)]">
+                        {items.length === 0
+                          ? 'Sem lançamentos'
+                          : `${items.length} ${items.length === 1 ? 'lançamento' : 'lançamentos'}`}
                       </span>
-                    </button>
-
-                    {/* Direct Edit & Delete actions */}
-                    <div className="flex shrink-0 items-center gap-0.5 border-l border-[var(--border-hairline)] pl-1.5 sm:gap-1 sm:pl-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditTag(tag);
-                        }}
-                        aria-label={`Editar tag ${tag.name}`}
-                        title="Editar tag"
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] sm:h-8 sm:w-8 sm:rounded-xl"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteTagClick(tag);
-                        }}
-                        aria-label={`Excluir tag ${tag.name}`}
-                        title="Excluir tag"
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--status-danger-bg)] hover:text-[var(--type-saida)] sm:h-8 sm:w-8 sm:rounded-xl"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
-                  </div>
 
-                  {/* Preserved Passo 1 Monthly Budget Progress Bar */}
-                  {budgetInfo && (
+                    <span className="shrink-0 text-right text-[14px] font-bold tabular-nums text-[var(--text-primary)] sm:text-[15px]">
+                      {formatBRL(total, privacy)}
+                    </span>
+                  </button>
+
+                  {/* Direct Edit & Delete actions */}
+                  <div className="flex shrink-0 items-center gap-0.5 border-l border-[var(--border-hairline)] pl-1.5 sm:gap-1 sm:pl-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        triggerHaptic('light');
-                        setSelectedTag(tag);
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditTag(tag);
                       }}
-                      className="mt-3 border-t border-[var(--border-hairline)]/70 pt-2.5 text-left"
+                      aria-label={`Editar tag ${tag.name}`}
+                      title="Editar tag"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] sm:h-8 sm:w-8 sm:rounded-xl"
                     >
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{
-                            width: `${budgetInfo.barWidthPct}%`,
-                            backgroundColor: statusColor,
-                          }}
-                        />
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums">
-                        <span className="text-[var(--text-secondary)]">
-                          {formatBRL(budgetInfo.spent, privacy)} / {formatBRL(budgetInfo.limit, privacy)}{' '}
-                          ({budgetInfo.pct}%)
-                          {budgetInfo.isAnnual ? ' · anual' : ''}
-                        </span>
-                        <span className="font-semibold" style={{ color: statusColor }}>
-                          {budgetInfo.remaining >= 0
-                            ? `Restam ${formatBRL(budgetInfo.remaining, privacy)}`
-                            : `Estourou ${formatBRL(Math.abs(budgetInfo.remaining), privacy)}`}
-                        </span>
-                      </div>
+                      <Pencil className="h-3.5 w-3.5" />
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteTagClick(tag);
+                      }}
+                      aria-label={`Excluir tag ${tag.name}`}
+                      title="Excluir tag"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--status-danger-bg)] hover:text-[var(--type-saida)] sm:h-8 sm:w-8 sm:rounded-xl"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
+
+                {/* Preserved Monthly Budget Progress Bar */}
+                {budgetInfo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setSelectedTag(tag);
+                    }}
+                    className="mt-3 block w-full border-t border-[var(--border-hairline)]/70 pt-2.5 text-left"
+                  >
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${budgetInfo.barWidthPct}%`,
+                          backgroundColor: statusColor,
+                        }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums">
+                      <span className="text-[var(--text-secondary)]">
+                        {formatBRL(budgetInfo.spent, privacy)} / {formatBRL(budgetInfo.limit, privacy)}{' '}
+                        ({budgetInfo.pct}%)
+                        {budgetInfo.isAnnual ? ' · anual' : ''}
+                      </span>
+                      <span className="font-semibold" style={{ color: statusColor }}>
+                        {budgetInfo.remaining >= 0
+                          ? `Restam ${formatBRL(budgetInfo.remaining, privacy)}`
+                          : `Estourou ${formatBRL(Math.abs(budgetInfo.remaining), privacy)}`}
+                      </span>
+                    </div>
+                  </button>
+                )}
               </li>
             );
           })}
         </ul>
       )}
 
-      {/* Horizontal Tag Distribution Chart (clean vibrant fills, no heavy strokes) */}
+      {/* Horizontal Tag Distribution Chart */}
       {chartData.length > 0 && (
         <section className="mt-1 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-xs">
           <div className="mb-3 flex items-center justify-between">
@@ -599,10 +552,10 @@ export const TagsView: React.FC<TagsViewProps> = ({
         </section>
       )}
 
-      {/* Create / Edit Tag Modal with Live Preview, Quick Emojis & Vibrant Palette + Custom Color */}
+      {/* Create / Edit Tag Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] md:items-center md:p-4">
-          <div className="absolute inset-0" onClick={() => setModalOpen(false)} aria-hidden="true" />
+          <div className="absolute inset-0" onClick={closeTagModal} aria-hidden="true" />
           <div
             role="dialog"
             aria-modal="true"
@@ -615,7 +568,7 @@ export const TagsView: React.FC<TagsViewProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeTagModal}
                 aria-label="Fechar"
                 className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
               >
@@ -623,82 +576,61 @@ export const TagsView: React.FC<TagsViewProps> = ({
               </button>
             </div>
 
-            {/* Live Preview Card */}
+            {/* Clean Discreet Preview (no vertical stripe, no color name, no hex) */}
             <div
               aria-label="Pré-visualização da tag"
-              className="mb-4 flex overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70"
+              className="mb-4 flex items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 p-3"
             >
               <span
-                aria-hidden="true"
-                className="w-1.5 shrink-0 transition-colors"
-                style={{ backgroundColor: normalizedColor }}
-              />
-              <div className="flex min-w-0 flex-1 items-center justify-between gap-3 p-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl transition-colors"
-                    style={{
-                      backgroundColor: `${normalizedColor}22`,
-                      border: `1.5px solid ${normalizedColor}55`,
-                    }}
-                  >
-                    {emoji.trim() || '🏷️'}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[15px] font-bold text-[var(--text-primary)]">
-                      {name.trim() || 'Nome da tag'}
-                    </p>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: normalizedColor }}
-                      />
-                      <span className="truncate">
-                        {parsedPreviewBudget > 0
-                          ? `Teto ${formatBRL(parsedPreviewBudget, privacy)}/mês`
-                          : activePreset?.name ?? normalizedColor}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <span className="shrink-0 rounded-lg bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide tabular-nums text-[var(--text-secondary)]">
-                  {normalizedColor}
-                </span>
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl transition-colors"
+                style={{
+                  backgroundColor: `${normalizedColor}22`,
+                  border: `1.5px solid ${normalizedColor}55`,
+                }}
+              >
+                {emoji.trim() || '🏷️'}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-bold text-[var(--text-primary)]">
+                  {name.trim() || 'Nova tag'}
+                </p>
+                {parsedPreviewBudget > 0 && (
+                  <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)] tabular-nums">
+                    Teto {formatBRL(parsedPreviewBudget, privacy)}/mês
+                  </p>
+                )}
               </div>
             </div>
 
             <form onSubmit={handleSaveTag} className="flex flex-col gap-4">
-              {/* Name & Custom Emoji inputs */}
-              <div className="grid grid-cols-[72px_1fr] gap-2.5">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Emoji
-                  <input
-                    type="text"
-                    value={emoji}
-                    onChange={(e) => setEmoji(e.target.value)}
-                    aria-label="Emoji da tag"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-center text-xl outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </label>
-                <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Nome da tag
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex.: alimentação, lazer, pet..."
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
-                    autoFocus
-                  />
-                </label>
-              </div>
+              {/* Compact Emoji + Name row */}
+              <div className="flex flex-col gap-2.5">
+                <div className="grid grid-cols-[72px_1fr] gap-2.5">
+                  <label className="text-xs font-medium text-[var(--text-secondary)]">
+                    Emoji
+                    <input
+                      type="text"
+                      value={emoji}
+                      onChange={(e) => setEmoji(e.target.value)}
+                      aria-label="Emoji da tag"
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-center text-xl outline-none focus:border-[var(--accent-primary)]"
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-[var(--text-secondary)]">
+                    Nome da tag
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Ex.: alimentação, lazer, pet..."
+                      className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                      autoFocus
+                    />
+                  </label>
+                </div>
 
-              {/* 16 Quick-tap Finance Emojis */}
-              <div>
-                <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                  Ícones rápidos
-                </span>
-                <div className="grid grid-cols-8 gap-1.5">
+                {/* Single compact row of 7 essential emojis (no extra heading) */}
+                <div className="grid grid-cols-7 gap-1.5">
                   {QUICK_EMOJIS.map((em) => {
                     const active = emoji.trim() === em;
                     return (
@@ -758,33 +690,30 @@ export const TagsView: React.FC<TagsViewProps> = ({
                 </p>
               </div>
 
-              {/* 16 Vibrant Colors + Custom Color Picker */}
+              {/* Single-row 7 balanced colors + 8th custom AppColorPicker button */}
               <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-medium text-[var(--text-secondary)]">Cor da tag</span>
-                  <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                    {activePreset ? activePreset.name : `Personalizada · ${normalizedColor}`}
-                  </span>
-                </div>
-                <div className="grid grid-cols-6 gap-2">
-                  {TAG_COLOR_PALETTE.map((swatch) => {
-                    const isSelected = normalizedColor === swatch.hex;
+                <span className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">
+                  Cor da tag
+                </span>
+                <div className="grid grid-cols-8 items-center justify-items-center gap-1.5">
+                  {PRESET_TAG_COLORS.map((swatchHex, idx) => {
+                    const isSelected = normalizedColor === swatchHex;
                     return (
                       <button
-                        key={swatch.hex}
+                        key={swatchHex}
                         type="button"
                         onClick={() => {
                           triggerHaptic('light');
-                          setColor(swatch.hex);
+                          setColor(swatchHex);
                         }}
-                        aria-label={`Selecionar cor ${swatch.name}`}
+                        aria-label={`Selecionar cor ${idx + 1}`}
                         aria-pressed={isSelected}
-                        className={`relative flex h-10 items-center justify-center rounded-xl transition-transform ${
+                        className={`flex h-9 w-9 items-center justify-center rounded-full transition-transform ${
                           isSelected
                             ? 'scale-105 ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]'
                             : 'hover:scale-105'
                         }`}
-                        style={{ backgroundColor: swatch.hex }}
+                        style={{ backgroundColor: swatchHex }}
                       >
                         {isSelected && (
                           <Check className="h-4 w-4 text-white drop-shadow-xs" strokeWidth={3} />
@@ -793,38 +722,42 @@ export const TagsView: React.FC<TagsViewProps> = ({
                     );
                   })}
 
-                  {/* Custom color picker (spans 2 cells to complete an even 3x6 grid) */}
-                  <label
-                    className={`relative col-span-2 flex h-10 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-xl border text-xs font-semibold transition-all ${
+                  {/* 8th circular button: opens custom AppColorPicker */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setColorPickerOpen(true);
+                    }}
+                    aria-label="Escolher cor personalizada"
+                    aria-pressed={isCustomColor}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full transition-transform ${
                       isCustomColor
-                        ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]'
-                        : 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                        ? 'scale-105 ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]'
+                        : 'p-[2px] hover:scale-105'
                     }`}
                     style={
                       isCustomColor
-                        ? {
-                            backgroundColor: normalizedColor,
-                            borderColor: normalizedColor,
-                            color: '#FFFFFF',
+                        ? { backgroundColor: normalizedColor }
+                        : {
+                            background:
+                              'conic-gradient(from 0deg, #FF6B35, #F59E0B, #10B981, #3B82F6, #8B5CF6, #EC4899, #FF6B35)',
                           }
-                        : undefined
                     }
                   >
-                    <Palette className="h-4 w-4 shrink-0" />
-                    <span className="truncate">
-                      {isCustomColor ? normalizedColor : 'Outra cor'}
-                    </span>
-                    <input
-                      type="color"
-                      aria-label="Escolher cor personalizada"
-                      value={normalizedColor}
-                      onChange={(e) => {
-                        triggerHaptic('light');
-                        setColor(normalizeHexColor(e.target.value));
-                      }}
-                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    />
-                  </label>
+                    {isCustomColor ? (
+                      <Check
+                        className={`h-4 w-4 drop-shadow-xs ${
+                          isLightColor(normalizedColor) ? 'text-slate-900' : 'text-white'
+                        }`}
+                        strokeWidth={3}
+                      />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--text-primary)]">
+                        <Palette className="h-4 w-4" />
+                      </span>
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -838,6 +771,14 @@ export const TagsView: React.FC<TagsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Custom Portal Color Picker */}
+      <AppColorPicker
+        open={colorPickerOpen}
+        value={normalizedColor}
+        onChange={(hex) => setColor(hex)}
+        onClose={() => setColorPickerOpen(false)}
+      />
 
       {/* Tag Entries Drill-Down Modal */}
       {selectedTag && (
