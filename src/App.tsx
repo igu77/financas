@@ -26,6 +26,7 @@ import type {
   FinanceEntry,
   GridColumnKey,
   MenuModule,
+  MobileColumnFilter,
 } from './types/finance';
 import { useFinanceStore } from './hooks/useFinanceStore';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
@@ -61,6 +62,29 @@ import { SearchExportModule } from './components/modules/SearchExportModule';
 import { SettingsModule } from './components/modules/SettingsModule';
 import { TypeBadge } from './components/TypeBadge';
 
+const MOBILE_SALDOS_COL_KEY = 'horizonte_mobile_saldos_col';
+const VALID_MOBILE_COLUMNS: ReadonlyArray<MobileColumnFilter> = [
+  'todas',
+  'diarios',
+  'entradas',
+  'saidas',
+  'economias',
+  'assinaturas',
+  'cartao',
+];
+
+function loadInitialMobileColumn(): MobileColumnFilter {
+  try {
+    const raw = window.localStorage.getItem(MOBILE_SALDOS_COL_KEY);
+    if (raw && (VALID_MOBILE_COLUMNS as ReadonlyArray<string>).includes(raw)) {
+      return raw as MobileColumnFilter;
+    }
+  } catch {
+    // Ignore storage read errors (private browsing / restricted WebView)
+  }
+  return 'todas';
+}
+
 export default function App() {
   const store = useFinanceStore();
   const isOnline = useOnlineStatus();
@@ -76,7 +100,16 @@ export default function App() {
   const [anchorYear, setAnchorYear] = useState(todayYM.year);
   const [anchorMonth, setAnchorMonth] = useState(todayYM.month);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileColumn, setMobileColumn] = useState<GridColumnKey>('diarios');
+  const [mobileColumn, setMobileColumn] = useState<MobileColumnFilter>(loadInitialMobileColumn);
+
+  const handleChangeMobileColumn = useCallback((col: MobileColumnFilter) => {
+    setMobileColumn(col);
+    try {
+      window.localStorage.setItem(MOBILE_SALDOS_COL_KEY, col);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
 
   // Modals & sheets
   const [entrySheetOpen, setEntrySheetOpen] = useState(false);
@@ -576,7 +609,7 @@ export default function App() {
                   summary={currentMonthSummary}
                   privacy={state.settings.privacyMode}
                   activeColumn={mobileColumn}
-                  onChangeColumn={setMobileColumn}
+                  onChangeColumn={handleChangeMobileColumn}
                   onSelectDay={(d) => setSelectedDayDate(d.date)}
                   onQuickAddDaily={() => handleOpenAdd(todayStr, 'diario')}
                   onOpenReconcile={() => setReconcileOpen(true)}

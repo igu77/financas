@@ -1,8 +1,16 @@
 import React from 'react';
-import { ArrowDownLeft, ArrowUpRight, Check } from 'lucide-react';
-import type { BalanceTier, EntryType, GridColumnKey } from '../types/finance';
+import { ArrowDownLeft, ArrowUpRight, Check, Layers, Repeat } from 'lucide-react';
+import type { BalanceTier, EntryType, GridColumnKey, MobileColumnFilter } from '../types/finance';
 
-export type BadgeKind = 'entrada' | 'saida' | 'diario' | 'diario_prev' | 'economia' | 'cartao';
+export type BadgeKind =
+  | 'entrada'
+  | 'saida'
+  | 'diario'
+  | 'diario_prev'
+  | 'economia'
+  | 'cartao'
+  | 'todas'
+  | 'assinatura';
 
 interface TypeBadgeProps {
   kind: BadgeKind;
@@ -21,14 +29,35 @@ const SIZE_CLASSES = {
 export const TypeBadge: React.FC<TypeBadgeProps> = ({ kind, size = 'sm', muted = false, className = '' }) => {
   const s = SIZE_CLASSES[size];
   const opacity = muted ? 'opacity-30' : 'opacity-100';
+  const iconSize = size === 'md' ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5';
 
+  if (kind === 'todas') {
+    return (
+      <span
+        aria-hidden="true"
+        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white ${s} ${opacity} ${className}`}
+      >
+        <Layers className={iconSize} strokeWidth={2.5} />
+      </span>
+    );
+  }
+  if (kind === 'assinatura') {
+    return (
+      <span
+        aria-hidden="true"
+        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[#6366F1] text-white ${s} ${opacity} ${className}`}
+      >
+        <Repeat className={iconSize} strokeWidth={2.6} />
+      </span>
+    );
+  }
   if (kind === 'entrada') {
     return (
       <span
         aria-hidden="true"
         className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--type-entrada)] text-white ${s} ${opacity} ${className}`}
       >
-        <ArrowDownLeft className={size === 'md' ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5'} strokeWidth={2.8} />
+        <ArrowDownLeft className={iconSize} strokeWidth={2.8} />
       </span>
     );
   }
@@ -38,7 +67,7 @@ export const TypeBadge: React.FC<TypeBadgeProps> = ({ kind, size = 'sm', muted =
         aria-hidden="true"
         className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--type-saida)] text-white ${s} ${opacity} ${className}`}
       >
-        <ArrowUpRight className={size === 'md' ? 'w-3.5 h-3.5' : 'w-2.5 h-2.5'} strokeWidth={2.8} />
+        <ArrowUpRight className={iconSize} strokeWidth={2.8} />
       </span>
     );
   }
@@ -88,6 +117,12 @@ export function columnToBadgeKind(col: GridColumnKey): BadgeKind {
   if (col === 'diarios') return 'diario';
   if (col === 'economias') return 'economia';
   return 'cartao';
+}
+
+export function mobileColumnToBadgeKind(col: MobileColumnFilter): BadgeKind {
+  if (col === 'todas') return 'todas';
+  if (col === 'assinaturas') return 'assinatura';
+  return columnToBadgeKind(col);
 }
 
 export function entryTypeToBadgeKind(type: EntryType, delta?: number): BadgeKind {

@@ -38,6 +38,8 @@ export type MenuModule =
 
 export type GridColumnKey = 'entradas' | 'saidas' | 'diarios' | 'economias' | 'cartao';
 
+export type MobileColumnFilter = 'todas' | GridColumnKey | 'assinaturas';
+
 export interface TagItem {
   id: string;
   name: string;
