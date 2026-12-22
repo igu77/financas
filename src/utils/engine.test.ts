@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyCardPurchaseUpdate,
+  applySingleOccurrenceUpdate,
+  applyThisAndFutureUpdate,
   buildWidgetSnapshot,
   buildWrapped2026,
   buildWrappedForYear,
@@ -8,10 +11,12 @@ import {
   classifyBalanceTier,
   computeFirstInvoiceDueYM,
   computeMonthRange,
+  expandCardPurchasesInRange,
+  expandCardSubscriptionsToDueDates,
   expandEntriesInRange,
   simulateDebtAmortization,
 } from './engine';
-import type { FinanceState, ThresholdSettings } from '../types/finance';
+import type { CardPurchase, CreditCard, FinanceEntry, FinanceState, ThresholdSettings } from '../types/finance';
 
 const baseThresholds: ThresholdSettings = {
   dangerDeepLimit: -1000,
@@ -482,6 +487,332 @@ test('buildWrappedForYear aggregates arbitrary year and buildWrapped2026 delegat
   const wrapped2026 = buildWrapped2026(state, '2026-10-15');
   assert.equal(wrapped2026.year, 2026);
   assert.equal(wrapped2026.totalEntradas, 0);
+});
+
+// === Regression Tests: Adding/Editing Tags Never Causes Entries to Vanish or Shift Month ===
+
+test('regression: editing single saida/diario/conciliacao to add tag keeps exact date, amount, and sign', () => {
+  const entries: FinanceEntry[] = [
+    {
+      id: 'e_saida',
+      type: 'saida',
+      title: 'Conta de Luz',
+      amount: 185.5,
+      date: '2026-10-14',
+      status: 'previsto',
+      tagIds: [],
+      createdAt: '2026-10-01',
+      frequency: 'unica',
+      recurrenceMode: 'unica',
+      overrides: { 1: { status: 'pago' } }, // Legacy stale override
+    },
+    {
+      id: 'e_diario',
+      type: 'diario',
+      title: 'Padaria',
+      amount: 32.4,
+      date: '2026-10-14',
+      status: 'pago',
+      tagIds: [],
+      createdAt: '2026-10-14',
+      frequency: 'unica',
+      recurrenceMode: 'unica',
+    },
+    {
+      id: 'e_conc',
+      type: 'conciliacao',
+      title: 'Ajuste Banco',
+      amount: 75,
+      reconciliationDelta: -75,
+      date: '2026-10-14',
+      status: 'pago',
+      tagIds: [],
+      createdAt: '2026-10-14',
+      frequency: 'unica',
+      recurrenceMode: 'unica',
+    },
+  ];
+
+  // Add tag to saida (also pass invalid empty date to verify sanitization guards it)
+  let updated = applySingleOccurrenceUpdate(entries, 'e_saida', 1, {
+    title: 'Conta de Luz',
+    amount: 185.5,
+    date: '',
+    status: 'previsto',
+    tagIds: ['tag_nova'],
+  });
+  // Add tag to diario
+  updated = applySingleOccurrenceUpdate(updated, 'e_diario', 1, {
+    title: 'Padaria',
+    amount: 32.4,
+    tagIds: ['tag_nova'],
+  });
+  // Add tag + update amount on negative conciliacao
+  updated = applySingleOccurrenceUpdate(updated, 'e_conc', 1, {
+    title: 'Ajuste Banco',
+    amount: 80,
+    tagIds: ['tag_nova'],
+  });
+
+  // Base entries are updated directly and stale overrides cleared for single entries
+  const saidaBase = updated.find((e) => e.id === 'e_saida')!;
+  assert.equal(saidaBase.date, '2026-10-14');
+  assert.deepEqual(saidaBase.tagIds, ['tag_nova']);
+  assert.equal(saidaBase.overrides, undefined);
+
+  const state = makeEmptyState({
+    entries: updated,
+    settings: { ...makeEmptyState().settings, monthlyDailyEstimate: 0 },
+  });
+  const [oct] = computeMonthRange(state, 2026, 10, 1, '2026-10-14');
+  const day14 = oct.days.find((d) => d.date === '2026-10-14')!;
+
+  const expSaida = day14.entries.find((e) => e.sourceId === 'e_saida');
+  const expDiario = day14.entries.find((e) => e.sourceId === 'e_diario');
+  const expConc = day14.entries.find((e) => e.sourceId === 'e_conc');
+
+  assert.ok(expSaida, 'Single saida must remain on 2026-10-14');
+  assert.equal(expSaida.amount, 185.5);
+  assert.deepEqual(expSaida.tagIds, ['tag_nova']);
+
+  assert.ok(expDiario, 'Single diario must remain on 2026-10-14');
+  assert.equal(expDiario.amount, 32.4);
+  assert.deepEqual(expDiario.tagIds, ['tag_nova']);
+
+  assert.ok(expConc, 'Single conciliacao must remain on 2026-10-14');
+  assert.equal(expConc.amount, -80, 'Negative reconciliationDelta sign must be preserved');
+  assert.deepEqual(expConc.tagIds, ['tag_nova']);
+});
+
+test('regression: recurring mensal continua entry keeps exact dates without gaps for single, future, and stale overrides[1]', () => {
+  const baseEntry: FinanceEntry = {
+    id: 'rec_1',
+    type: 'saida',
+    title: 'Aluguel',
+    amount: 1500,
+    date: '2026-10-10',
+    status: 'previsto',
+    tagIds: [],
+    createdAt: '2026-10-01',
+    frequency: 'mensal',
+    recurrenceMode: 'continua',
+    // Simulate a previous swipe/single edit on occurrence 1
+    overrides: {
+      1: { status: 'pago', tagIds: [] },
+    },
+  };
+
+  // Case A: Edit occurrence 2 with scope "single" to attach new tag
+  const afterSingle = applySingleOccurrenceUpdate([baseEntry], 'rec_1', 2, {
+    title: 'Aluguel',
+    amount: 1500,
+    tagIds: ['tag_moradia'],
+  });
+  const expandedSingle = expandEntriesInRange(afterSingle, '2026-10-01', '2026-12-31', 'completo');
+  assert.deepEqual(
+    expandedSingle.map((e) => ({ date: e.date, tags: e.tagIds })),
+    [
+      { date: '2026-10-10', tags: [] },
+      { date: '2026-11-10', tags: ['tag_moradia'] },
+      { date: '2026-12-10', tags: [] },
+    ]
+  );
+
+  // Case B: Edit occurrence 1 with scope "future" — must clear stale overrides[1].tagIds so tag is visible!
+  const afterFutureOcc1 = applyThisAndFutureUpdate(
+    [baseEntry],
+    'rec_1',
+    1,
+    '2026-10-10',
+    { title: 'Aluguel', amount: 1500, status: 'pago', tagIds: ['tag_moradia'] },
+    '2026-10-10',
+    () => 'unused'
+  );
+  const expandedOcc1 = expandEntriesInRange(afterFutureOcc1, '2026-10-01', '2026-12-31', 'completo');
+  assert.deepEqual(
+    expandedOcc1.map((e) => ({ date: e.date, tags: e.tagIds })),
+    [
+      { date: '2026-10-10', tags: ['tag_moradia'] },
+      { date: '2026-11-10', tags: ['tag_moradia'] },
+      { date: '2026-12-10', tags: ['tag_moradia'] },
+    ]
+  );
+
+  // Case C: Edit occurrence 2 with scope "future" — split must have zero gap and zero duplication
+  const afterFutureOcc2 = applyThisAndFutureUpdate(
+    [baseEntry],
+    'rec_1',
+    2,
+    '2026-11-10',
+    { title: 'Aluguel', amount: 1500, tagIds: ['tag_moradia'] },
+    '2026-11-05',
+    () => 'rec_1_split'
+  );
+  const expandedOcc2 = expandEntriesInRange(afterFutureOcc2, '2026-10-01', '2027-01-31', 'completo');
+  assert.deepEqual(
+    expandedOcc2.map((e) => ({ date: e.date, tags: e.tagIds })),
+    [
+      { date: '2026-10-10', tags: [] },
+      { date: '2026-11-10', tags: ['tag_moradia'] },
+      { date: '2026-12-10', tags: ['tag_moradia'] },
+      { date: '2027-01-10', tags: ['tag_moradia'] },
+    ]
+  );
+});
+
+test('regression: card-linked subscription (billing 24, closing 15, due 20) does NOT double-shift month when adding a tag', () => {
+  const card: CreditCard = {
+    id: 'card_nu',
+    name: 'Nubank',
+    color: '#7C3AED',
+    closingDay: 15,
+    dueDay: 20,
+    limit: 5000,
+    active: true,
+  };
+  const sub: FinanceEntry = {
+    id: 'sub_stream',
+    type: 'assinatura',
+    title: 'Streaming HD',
+    amount: 59.9,
+    date: '2026-10-24', // Billing day 24 (>= closing 15) -> lands on 2026-11-20 invoice
+    status: 'previsto',
+    tagIds: [],
+    createdAt: '2026-10-01',
+    frequency: 'mensal',
+    recurrenceMode: 'continua',
+    cardId: 'card_nu',
+  };
+
+  // Initial expansion must map Oct 24 billing -> Nov 20 due date, preserving billingDate
+  const initialExpanded = expandCardSubscriptionsToDueDates([sub], [card], '2026-11-01', '2026-12-31');
+  assert.equal(initialExpanded.length, 2);
+  assert.equal(initialExpanded[0].date, '2026-11-20');
+  assert.equal(initialExpanded[0].billingDate, '2026-10-24');
+  assert.equal(initialExpanded[0].originalDate, '2026-10-24');
+  assert.equal(initialExpanded[1].date, '2026-12-20');
+  assert.equal(initialExpanded[1].billingDate, '2026-11-24');
+
+  // 1) Simulate opening Nov 20 invoice item and attaching tag with scope "single" (date unchanged -> omitted)
+  const afterSingleEntries = applySingleOccurrenceUpdate(
+    [sub],
+    initialExpanded[0].sourceId,
+    initialExpanded[0].occurrenceIndex,
+    {
+      title: 'Streaming HD',
+      amount: 59.9,
+      tagIds: ['tag_lazer'],
+    }
+  );
+  const afterSingleState = makeEmptyState({
+    cards: [card],
+    entries: afterSingleEntries,
+    settings: { ...makeEmptyState().settings, monthlyDailyEstimate: 0 },
+  });
+  const [novSingle, decSingle] = computeMonthRange(afterSingleState, 2026, 11, 2, '2026-11-05');
+  const nov20Single = novSingle.days.find((d) => d.date === '2026-11-20')!;
+  const dec20Single = decSingle.days.find((d) => d.date === '2026-12-20')!;
+
+  const novSubSingle = nov20Single.entries.find((e) => e.sourceId === 'sub_stream');
+  assert.ok(novSubSingle, 'Card subscription must stay on 2026-11-20 after single-occurrence tag edit');
+  assert.deepEqual(novSubSingle.tagIds, ['tag_lazer']);
+  assert.equal(novSubSingle.billingDate, '2026-10-24');
+  assert.equal(dec20Single.entries.filter((e) => e.sourceId === 'sub_stream').length, 1);
+
+  // 2) Simulate opening Nov 20 invoice item and attaching tag with scope "future" (occ 1)
+  const afterFutureOcc1 = applyThisAndFutureUpdate(
+    [sub],
+    initialExpanded[0].sourceId,
+    initialExpanded[0].occurrenceIndex,
+    initialExpanded[0].originalDate,
+    {
+      title: 'Streaming HD',
+      amount: 59.9,
+      tagIds: ['tag_lazer'],
+      cardId: 'card_nu',
+    },
+    '2026-11-05',
+    () => 'sub_split_1'
+  );
+  const expFuture1 = expandCardSubscriptionsToDueDates(afterFutureOcc1, [card], '2026-11-01', '2026-12-31');
+  assert.deepEqual(
+    expFuture1.map((e) => ({ date: e.date, billingDate: e.billingDate, tags: e.tagIds })),
+    [
+      { date: '2026-11-20', billingDate: '2026-10-24', tags: ['tag_lazer'] },
+      { date: '2026-12-20', billingDate: '2026-11-24', tags: ['tag_lazer'] },
+    ]
+  );
+
+  // 3) Simulate opening Dec 20 invoice item (occ 2) and attaching tag with scope "future"
+  const afterFutureOcc2 = applyThisAndFutureUpdate(
+    [sub],
+    initialExpanded[1].sourceId,
+    initialExpanded[1].occurrenceIndex,
+    initialExpanded[1].originalDate,
+    {
+      title: 'Streaming HD',
+      amount: 59.9,
+      tagIds: ['tag_lazer'],
+      cardId: 'card_nu',
+    },
+    '2026-12-05',
+    () => 'sub_split_2'
+  );
+  const expFuture2 = expandCardSubscriptionsToDueDates(afterFutureOcc2, [card], '2026-11-01', '2027-01-31');
+  assert.deepEqual(
+    expFuture2.map((e) => ({ date: e.date, billingDate: e.billingDate, tags: e.tagIds })),
+    [
+      { date: '2026-11-20', billingDate: '2026-10-24', tags: [] },
+      { date: '2026-12-20', billingDate: '2026-11-24', tags: ['tag_lazer'] },
+      { date: '2027-01-20', billingDate: '2026-12-24', tags: ['tag_lazer'] },
+    ]
+  );
+});
+
+test('regression: updating tagIds on an installment CardPurchase keeps all installments on exact same due dates', () => {
+  const card: CreditCard = {
+    id: 'card_1',
+    name: 'Visa',
+    color: '#0EA5E9',
+    closingDay: 15,
+    dueDay: 20,
+    limit: 8000,
+    active: true,
+  };
+  const purchase: CardPurchase = {
+    id: 'cp_note',
+    cardId: 'card_1',
+    title: 'Notebook',
+    totalAmount: 3000,
+    installments: 3,
+    purchaseDate: '2026-10-10', // Before closing day 15 -> first due 2026-10-20, then Nov 20, Dec 20
+    tagIds: ['tag_tech'],
+    createdAt: '2026-10-10',
+  };
+
+  const before = expandCardPurchasesInRange([purchase], [card], '2026-10-01', '2026-12-31', '2026-10-10');
+  assert.deepEqual(
+    before.map((e) => e.date),
+    ['2026-10-20', '2026-11-20', '2026-12-20']
+  );
+
+  // Update tagIds (also pass invalid empty purchaseDate/cardId to verify sanitization protects fields)
+  const updatedPurchases = applyCardPurchaseUpdate([purchase], 'cp_note', {
+    cardId: '',
+    purchaseDate: '',
+    tagIds: ['tag_tech', 'tag_trabalho'],
+  });
+
+  const after = expandCardPurchasesInRange(updatedPurchases, [card], '2026-10-01', '2026-12-31', '2026-10-10');
+  assert.equal(after.length, 3);
+  assert.deepEqual(
+    after.map((e) => ({ date: e.date, amount: e.amount, tags: e.tagIds })),
+    [
+      { date: '2026-10-20', amount: 1000, tags: ['tag_tech', 'tag_trabalho'] },
+      { date: '2026-11-20', amount: 1000, tags: ['tag_tech', 'tag_trabalho'] },
+      { date: '2026-12-20', amount: 1000, tags: ['tag_tech', 'tag_trabalho'] },
+    ]
+  );
 });
 
 

@@ -5,6 +5,7 @@ import type {
   DayProjection,
   DebtAmortizationResult,
   DebtItem,
+  EntryOverride,
   ExpandedEntry,
   FinanceEntry,
   FinanceState,
@@ -23,6 +24,17 @@ import {
   parseISODate,
   toISODate,
 } from './format';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Validate strict YYYY-MM-DD calendar date (guards against empty/malformed dates) */
+export function isValidISODate(val?: string | null): val is string {
+  if (typeof val !== 'string' || !ISO_DATE_RE.test(val)) return false;
+  const { year, month, day } = parseISODate(val);
+  if (month < 1 || month > 12) return false;
+  const maxDay = getDaysInMonth(year, month);
+  return day >= 1 && day <= maxDay;
+}
 
 /** Round monetary amounts to 2 decimal places avoiding float drift */
 export function round2(n: number): number {
@@ -168,14 +180,17 @@ export function expandEntriesInRange(
       const ov = entry.overrides?.[occIndex];
       if (ov?.skipped) continue;
 
-      const finalDate = ov?.date ?? originalDate;
+      const finalDate = isValidISODate(ov?.date) ? ov.date : originalDate;
       if (finalDate < rangeStart || finalDate > rangeEnd) continue;
       if (entry.endDate && originalDate > entry.endDate) continue;
 
       const rawAmount = ov?.amount ?? entry.amount;
+      const baseReconciliationDelta = entry.reconciliationDelta ?? entry.amount;
       const signedAmount =
         entry.type === 'conciliacao'
-          ? entry.reconciliationDelta ?? rawAmount
+          ? ov?.amount !== undefined
+            ? (baseReconciliationDelta < 0 ? -1 : 1) * Math.abs(ov.amount)
+            : baseReconciliationDelta
           : Math.abs(rawAmount);
 
       result.push({
@@ -290,6 +305,7 @@ export function expandCardSubscriptionsToDueDates(
       result.push({
         ...item,
         date: dueDate,
+        billingDate: item.date,
         cardId: card.id,
         effectiveColumn: 'cartao',
         title: `${item.title} (${card.name})`,
@@ -1034,4 +1050,307 @@ export function buildWrappedForYear(
 
 export function buildWrapped2026(state: FinanceState, todayStr: string): WrappedYearData {
   return buildWrappedForYear(state, 2026, todayStr);
+}
+
+// === Pure, sanitized entry & card-purchase update helpers (shared by store & unit tests) ===
+
+function sanitizeOverridePatch(patch: EntryOverride): EntryOverride {
+  const clean: EntryOverride = {};
+  if (typeof patch.title === 'string' && patch.title.trim().length > 0) {
+    clean.title = patch.title.trim();
+  }
+  if (typeof patch.amount === 'number' && Number.isFinite(patch.amount) && patch.amount > 0) {
+    clean.amount = round2(patch.amount);
+  }
+  if (isValidISODate(patch.date)) {
+    clean.date = patch.date;
+  }
+  if (patch.status === 'pago' || patch.status === 'previsto') {
+    clean.status = patch.status;
+  }
+  if (Array.isArray(patch.tagIds)) {
+    clean.tagIds = [...patch.tagIds];
+  }
+  if ('notes' in patch) {
+    clean.notes = typeof patch.notes === 'string' ? patch.notes.trim() || undefined : undefined;
+  }
+  if (typeof patch.skipped === 'boolean') {
+    clean.skipped = patch.skipped;
+  }
+  return clean;
+}
+
+/**
+ * Update a single occurrence of an entry safely:
+ * - For non-recurring (`unica`) entries, updates the base FinanceEntry directly and removes conflicting overrides.
+ * - For recurring entries, merges only validated fields into `overrides[occurrenceIndex]` without corrupting dates.
+ * - Preserves `reconciliationDelta` sign when editing `conciliacao` entries.
+ */
+export function applySingleOccurrenceUpdate(
+  entries: FinanceEntry[],
+  sourceId: string,
+  occurrenceIndex: number,
+  patch: EntryOverride
+): FinanceEntry[] {
+  const clean = sanitizeOverridePatch(patch);
+  return entries.map((e) => {
+    if (e.id !== sourceId) return e;
+
+    const isSingle = e.recurrenceMode === 'unica' || e.frequency === 'unica';
+    if (isSingle && !clean.skipped) {
+      const nextAmount = clean.amount ?? e.amount;
+      const nextReconciliationDelta =
+        e.type === 'conciliacao'
+          ? clean.amount !== undefined
+            ? ((e.reconciliationDelta ?? e.amount) < 0 ? -1 : 1) * Math.abs(clean.amount)
+            : e.reconciliationDelta
+          : e.reconciliationDelta;
+
+      return {
+        ...e,
+        title: clean.title ?? e.title,
+        amount: nextAmount,
+        date: clean.date ?? e.date,
+        status: clean.status ?? e.status,
+        tagIds: clean.tagIds ?? e.tagIds,
+        notes: 'notes' in clean ? clean.notes : e.notes,
+        reconciliationDelta: nextReconciliationDelta,
+        overrides: undefined,
+      };
+    }
+
+    const prevOv = e.overrides?.[occurrenceIndex] ?? {};
+    return {
+      ...e,
+      overrides: {
+        ...(e.overrides ?? {}),
+        [occurrenceIndex]: { ...prevOv, ...clean },
+      },
+    };
+  });
+}
+
+/**
+ * Update an occurrence and all subsequent occurrences safely:
+ * - Validates date/amount/title so empty or invalid values never shift/hide entries.
+ * - When updating from occurrence 1 (or single entry), updates base entry AND clears stale keys in overrides[1].
+ * - When splitting from occurrence N > 1, terminates old series at day before originalDate with zero gap/duplication
+ *   and starts the new series at `updatedFields.date ?? originalDate`.
+ * - Preserves `cardId` unless explicitly changed on an `assinatura` entry.
+ */
+export function applyThisAndFutureUpdate(
+  entries: FinanceEntry[],
+  sourceId: string,
+  occurrenceIndex: number,
+  originalDate: string,
+  updatedFields: Partial<Omit<FinanceEntry, 'id' | 'createdAt' | 'overrides'>>,
+  todayStr: string,
+  makeId: () => string
+): FinanceEntry[] {
+  const target = entries.find((e) => e.id === sourceId);
+  if (!target) return entries;
+
+  const nextTitle =
+    typeof updatedFields.title === 'string' && updatedFields.title.trim().length > 0
+      ? updatedFields.title.trim()
+      : target.title;
+  const nextAmount =
+    typeof updatedFields.amount === 'number' &&
+    Number.isFinite(updatedFields.amount) &&
+    updatedFields.amount > 0
+      ? round2(updatedFields.amount)
+      : target.amount;
+  const validPatchDate = isValidISODate(updatedFields.date) ? updatedFields.date : undefined;
+  const nextStatus =
+    updatedFields.status === 'pago' || updatedFields.status === 'previsto'
+      ? updatedFields.status
+      : target.status;
+  const nextTagIds = Array.isArray(updatedFields.tagIds)
+    ? [...updatedFields.tagIds]
+    : target.tagIds;
+  const nextNotes =
+    'notes' in updatedFields
+      ? typeof updatedFields.notes === 'string'
+        ? updatedFields.notes.trim() || undefined
+        : undefined
+      : target.notes;
+  const nextFrequency = updatedFields.frequency ?? target.frequency;
+  const nextRecurrenceMode = updatedFields.recurrenceMode ?? target.recurrenceMode;
+  const nextCardId =
+    target.type === 'assinatura' && 'cardId' in updatedFields
+      ? updatedFields.cardId || undefined
+      : target.cardId;
+  const nextReconciliationDelta =
+    target.type === 'conciliacao'
+      ? typeof updatedFields.reconciliationDelta === 'number' &&
+        Number.isFinite(updatedFields.reconciliationDelta)
+        ? updatedFields.reconciliationDelta
+        : nextAmount !== target.amount
+          ? ((target.reconciliationDelta ?? target.amount) < 0 ? -1 : 1) * Math.abs(nextAmount)
+          : target.reconciliationDelta
+      : target.reconciliationDelta;
+
+  const isSingle = target.recurrenceMode === 'unica' || target.frequency === 'unica';
+
+  // If editing the 1st occurrence (or single non-recurring entry), update in place and clear conflicting overrides[1]
+  if (occurrenceIndex <= 1 || isSingle) {
+    let cleanedOverrides = target.overrides ? { ...target.overrides } : undefined;
+    if (cleanedOverrides?.[1]) {
+      const ov1: EntryOverride = { ...cleanedOverrides[1] };
+      delete ov1.title;
+      delete ov1.amount;
+      delete ov1.date;
+      delete ov1.status;
+      delete ov1.tagIds;
+      delete ov1.notes;
+      if (Object.keys(ov1).length === 0) {
+        delete cleanedOverrides[1];
+      } else {
+        cleanedOverrides[1] = ov1;
+      }
+      if (Object.keys(cleanedOverrides).length === 0) {
+        cleanedOverrides = undefined;
+      }
+    }
+
+    const nextTotalInstallments =
+      nextRecurrenceMode === 'fixa'
+        ? updatedFields.totalInstallments ?? target.totalInstallments ?? 1
+        : undefined;
+
+    return entries.map((e) =>
+      e.id === sourceId
+        ? {
+            ...e,
+            title: nextTitle,
+            amount: nextAmount,
+            date: validPatchDate ?? e.date,
+            status: nextStatus,
+            tagIds: nextTagIds,
+            notes: nextNotes,
+            frequency: nextFrequency,
+            recurrenceMode: nextRecurrenceMode,
+            totalInstallments: nextTotalInstallments,
+            cardId: nextCardId,
+            reconciliationDelta: nextReconciliationDelta,
+            overrides: isSingle ? undefined : cleanedOverrides,
+          }
+        : e
+    );
+  }
+
+  // Split series: terminate old entry the day before originalDate, create new entry starting here
+  const safeOriginalDate = isValidISODate(originalDate) ? originalDate : target.date;
+  const cutoff = addDaysToISO(safeOriginalDate, -1);
+  const remainingInstallments =
+    target.recurrenceMode === 'fixa' && target.totalInstallments
+      ? Math.max(1, target.totalInstallments - (occurrenceIndex - 1))
+      : undefined;
+
+  let trimmedOverrides: Record<number, EntryOverride> | undefined;
+  if (target.overrides) {
+    const kept: Record<number, EntryOverride> = {};
+    for (const [k, v] of Object.entries(target.overrides)) {
+      const idx = Number(k);
+      if (Number.isFinite(idx) && idx < occurrenceIndex) {
+        kept[idx] = v;
+      }
+    }
+    if (Object.keys(kept).length > 0) {
+      trimmedOverrides = kept;
+    }
+  }
+
+  const trimmedOld: FinanceEntry = {
+    ...target,
+    endDate: cutoff,
+    recurrenceMode: 'fixa',
+    totalInstallments: occurrenceIndex - 1,
+    overrides: trimmedOverrides,
+  };
+
+  const newSeries: FinanceEntry = {
+    ...target,
+    id: makeId(),
+    title: nextTitle,
+    amount: nextAmount,
+    date: validPatchDate ?? safeOriginalDate,
+    status: nextStatus,
+    tagIds: nextTagIds,
+    notes: nextNotes,
+    frequency: nextFrequency,
+    recurrenceMode: nextRecurrenceMode,
+    totalInstallments:
+      nextRecurrenceMode === 'fixa'
+        ? updatedFields.totalInstallments ?? remainingInstallments
+        : undefined,
+    cardId: nextCardId,
+    reconciliationDelta: nextReconciliationDelta,
+    createdAt: todayStr,
+    endDate: undefined,
+    overrides: undefined,
+  };
+
+  return entries.flatMap((e) => (e.id === sourceId ? [trimmedOld, newSeries] : [e]));
+}
+
+/**
+ * Update a CardPurchase safely, validating every field so invalid/empty patches
+ * can never erase cardId, purchaseDate, totalAmount, installments, or existing tagIds.
+ */
+export function applyCardPurchaseUpdate(
+  purchases: CardPurchase[],
+  id: string,
+  patch: Partial<
+    Pick<
+      CardPurchase,
+      'cardId' | 'title' | 'totalAmount' | 'installments' | 'purchaseDate' | 'tagIds' | 'notes'
+    >
+  >
+): CardPurchase[] {
+  return purchases.map((p) => {
+    if (p.id !== id) return p;
+
+    const nextCardId =
+      typeof patch.cardId === 'string' && patch.cardId.trim().length > 0
+        ? patch.cardId.trim()
+        : p.cardId;
+    const nextTitle =
+      typeof patch.title === 'string' && patch.title.trim().length > 0
+        ? patch.title.trim()
+        : p.title;
+    const nextTotalAmount =
+      typeof patch.totalAmount === 'number' &&
+      Number.isFinite(patch.totalAmount) &&
+      patch.totalAmount > 0
+        ? round2(patch.totalAmount)
+        : p.totalAmount;
+    const nextInstallments =
+      typeof patch.installments === 'number' &&
+      Number.isFinite(patch.installments) &&
+      patch.installments >= 1
+        ? Math.max(1, Math.min(48, Math.round(patch.installments)))
+        : p.installments;
+    const nextPurchaseDate = isValidISODate(patch.purchaseDate)
+      ? patch.purchaseDate
+      : p.purchaseDate;
+    const nextTagIds = Array.isArray(patch.tagIds) ? [...patch.tagIds] : p.tagIds;
+    const nextNotes =
+      'notes' in patch
+        ? typeof patch.notes === 'string'
+          ? patch.notes.trim() || undefined
+          : undefined
+        : p.notes;
+
+    return {
+      ...p,
+      cardId: nextCardId,
+      title: nextTitle,
+      totalAmount: nextTotalAmount,
+      installments: nextInstallments,
+      purchaseDate: nextPurchaseDate,
+      tagIds: nextTagIds,
+      notes: nextNotes,
+    };
+  });
 }

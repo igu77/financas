@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, CreditCard as CardIcon, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, CreditCard as CardIcon, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type {
   CardMode,
   CardPurchase,
@@ -9,9 +9,10 @@ import type {
   TagItem,
 } from '../../types/finance';
 import { formatBRL, formatDateBR, maskCurrencyInput, parseBRLInput } from '../../utils/format';
-import { computeCardUsedLimit } from '../../utils/engine';
+import { computeCardUsedLimit, isValidISODate } from '../../utils/engine';
 import { AppSelect } from '../AppSelect';
 import { AppDatePicker } from '../AppDatePicker';
+import { TagChevronSwatch } from '../TypeBadge';
 
 interface CardsModuleProps {
   cards: CreditCard[];
@@ -85,7 +86,7 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
   const [pAmountStr, setPAmountStr] = useState('');
   const [pInstallments, setPInstallments] = useState('1');
   const [pDate, setPDate] = useState(todayStr);
-  const [pTagId, setPTagId] = useState('');
+  const [pTagIds, setPTagIds] = useState<string[]>([]);
   const [pNotes, setPNotes] = useState('');
 
   const subscriptions = entries.filter((e) => e.type === 'assinatura' && e.cardId);
@@ -124,21 +125,25 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
     setPAmountStr('');
     setPInstallments('1');
     setPDate(todayStr);
-    setPTagId('');
+    setPTagIds([]);
     setPNotes('');
     setShowPurchaseModal(true);
   };
 
   const openEditPurchaseModal = (p: CardPurchase) => {
     setEditingPurchase(p);
-    setPCardId(p.cardId);
+    setPCardId(p.cardId || cards[0]?.id || '');
     setPTitle(p.title);
     setPAmountStr(maskCurrencyInput(Math.round(p.totalAmount * 100).toString()));
     setPInstallments(String(p.installments));
-    setPDate(p.purchaseDate);
-    setPTagId(p.tagIds[0] ?? '');
+    setPDate(isValidISODate(p.purchaseDate) ? p.purchaseDate : todayStr);
+    setPTagIds([...p.tagIds]);
     setPNotes(p.notes ?? '');
     setShowPurchaseModal(true);
+  };
+
+  const togglePurchaseTag = (tid: string) => {
+    setPTagIds((prev) => (prev.includes(tid) ? prev.filter((id) => id !== tid) : [...prev, tid]));
   };
 
   const closePurchaseModal = () => {
@@ -178,14 +183,20 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
   const handleSavePurchase = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseBRLInput(pAmountStr);
-    if (!pTitle.trim() || amount <= 0 || !pCardId) return;
+    const resolvedCardId = pCardId || editingPurchase?.cardId || '';
+    if (!pTitle.trim() || amount <= 0 || !resolvedCardId) return;
+    const safePurchaseDate = isValidISODate(pDate)
+      ? pDate
+      : editingPurchase && isValidISODate(editingPurchase.purchaseDate)
+        ? editingPurchase.purchaseDate
+        : todayStr;
     const payload = {
-      cardId: pCardId,
+      cardId: resolvedCardId,
       title: pTitle.trim(),
       totalAmount: amount,
       installments: Math.max(1, Math.min(48, Number(pInstallments) || 1)),
-      purchaseDate: pDate,
-      tagIds: pTagId ? [pTagId] : [],
+      purchaseDate: safePurchaseDate,
+      tagIds: pTagIds,
       notes: pNotes.trim() || undefined,
     };
     if (editingPurchase) {
@@ -196,6 +207,7 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
     setPTitle('');
     setPAmountStr('');
     setPInstallments('1');
+    setPTagIds([]);
     setPNotes('');
     closePurchaseModal();
   };
@@ -617,45 +629,51 @@ export const CardsModule: React.FC<CardsModuleProps> = ({
                   Prévia: <strong className="text-[var(--text-primary)]">{previewInstallments}x de {formatBRL(previewAmount / previewInstallments, false)}</strong>
                 </p>
               )}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="purchase-date" className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Data da compra
-                  </label>
-                  <AppDatePicker
-                    id="purchase-date"
-                    value={pDate}
-                    onChange={setPDate}
-                    todayStr={todayStr}
-                    title="Data da compra"
-                    ariaLabel="Data da compra"
-                    compact
-                    className="min-h-[42px]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="purchase-tag" className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Tag (opcional)
-                  </label>
-                  <AppSelect
-                    id="purchase-tag"
-                    value={pTagId}
-                    onChange={setPTagId}
-                    title="Tag da compra"
-                    ariaLabel="Tag da compra"
-                    compact
-                    className="min-h-[42px]"
-                    options={[
-                      { value: '', label: 'Sem tag' },
-                      ...tags.map((t) => ({
-                        value: t.id,
-                        label: t.name,
-                        emoji: t.emoji,
-                        dotColor: t.color,
-                      })),
-                    ]}
-                  />
-                </div>
+              <div>
+                <label htmlFor="purchase-date" className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  Data da compra
+                </label>
+                <AppDatePicker
+                  id="purchase-date"
+                  value={pDate}
+                  onChange={setPDate}
+                  todayStr={todayStr}
+                  title="Data da compra"
+                  ariaLabel="Data da compra"
+                  compact
+                  className="min-h-[42px]"
+                />
+              </div>
+              <div>
+                <span className="mb-1.5 block text-xs text-[var(--text-secondary)]">
+                  Tags (opcional)
+                </span>
+                {tags.length === 0 ? (
+                  <p className="text-xs text-[var(--text-muted)]">Nenhuma tag cadastrada ainda.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {tags.map((t) => {
+                      const active = pTagIds.includes(t.id);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => togglePurchaseTag(t.id)}
+                          aria-pressed={active}
+                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                          }`}
+                        >
+                          <TagChevronSwatch color={t.color} className="h-3 w-3.5" />
+                          <span>{t.name}</span>
+                          {active && <Check className="h-3 w-3 text-[var(--accent-primary)]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <label className="text-xs text-[var(--text-secondary)]">
                 Observações (opcional)

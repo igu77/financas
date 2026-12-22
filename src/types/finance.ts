@@ -94,8 +94,9 @@ export interface ExpandedEntry {
   effectiveColumn: GridColumnKey; // Where it hits cash flow
   title: string;
   amount: number; // Signed delta for conciliacao, positive otherwise
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (display / cash-flow date; invoice due date for card-linked items)
   originalDate: string; // Scheduled occurrence date before override
+  billingDate?: string; // Actual billing date before credit card due-date shift (for card-linked subscriptions)
   status: EntryStatus;
   tagIds: string[];
   createdAt: string;

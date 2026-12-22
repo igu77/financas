@@ -18,7 +18,13 @@ import {
   generateId,
   getTodaySaoPaulo,
 } from '../utils/format';
-import { buildWidgetSnapshot, computeMonthRange } from '../utils/engine';
+import {
+  applyCardPurchaseUpdate,
+  applySingleOccurrenceUpdate,
+  applyThisAndFutureUpdate,
+  buildWidgetSnapshot,
+  computeMonthRange,
+} from '../utils/engine';
 import {
   buildNotificationSchedule,
   normalizeNotificationSettings,
@@ -191,17 +197,7 @@ export function useFinanceStore() {
       mutateState(
         (prev) => ({
           ...prev,
-          entries: prev.entries.map((e) => {
-            if (e.id !== sourceId) return e;
-            const prevOv = e.overrides?.[occurrenceIndex] ?? {};
-            return {
-              ...e,
-              overrides: {
-                ...(e.overrides ?? {}),
-                [occurrenceIndex]: { ...prevOv, ...patch },
-              },
-            };
-          }),
+          entries: applySingleOccurrenceUpdate(prev.entries, sourceId, occurrenceIndex, patch),
         }),
         true,
         'Ocorrência atualizada.'
@@ -219,54 +215,18 @@ export function useFinanceStore() {
       updatedFields: Partial<Omit<FinanceEntry, 'id' | 'createdAt' | 'overrides'>>
     ) => {
       mutateState(
-        (prev) => {
-          const target = prev.entries.find((e) => e.id === sourceId);
-          if (!target) return prev;
-
-          // If editing the 1st occurrence (or single non-recurring entry), just update in place
-          if (occurrenceIndex <= 1 || target.recurrenceMode === 'unica') {
-            return {
-              ...prev,
-              entries: prev.entries.map((e) =>
-                e.id === sourceId ? { ...e, ...updatedFields } : e
-              ),
-            };
-          }
-
-          // Split series: terminate old entry the day before originalDate, create new entry starting here
-          const cutoff = addDaysToISO(originalDate, -1);
-          const remainingInstallments =
-            target.recurrenceMode === 'fixa' && target.totalInstallments
-              ? Math.max(1, target.totalInstallments - (occurrenceIndex - 1))
-              : undefined;
-
-          const trimmedOld: FinanceEntry = {
-            ...target,
-            endDate: cutoff,
-            recurrenceMode: 'fixa',
-            totalInstallments: occurrenceIndex - 1,
-          };
-
-          const newSeries: FinanceEntry = {
-            ...target,
-            ...updatedFields,
-            id: generateId('ent'),
-            date: updatedFields.date ?? originalDate,
-            createdAt: todayStr,
-            endDate: undefined,
-            overrides: undefined,
-            recurrenceMode: updatedFields.recurrenceMode ?? target.recurrenceMode,
-            totalInstallments:
-              (updatedFields.recurrenceMode ?? target.recurrenceMode) === 'fixa'
-                ? updatedFields.totalInstallments ?? remainingInstallments
-                : undefined,
-          };
-
-          return {
-            ...prev,
-            entries: prev.entries.flatMap((e) => (e.id === sourceId ? [trimmedOld, newSeries] : [e])),
-          };
-        },
+        (prev) => ({
+          ...prev,
+          entries: applyThisAndFutureUpdate(
+            prev.entries,
+            sourceId,
+            occurrenceIndex,
+            originalDate,
+            updatedFields,
+            todayStr,
+            () => generateId('ent')
+          ),
+        }),
         true,
         'Série atualizada deste lançamento em diante.'
       );
@@ -494,7 +454,7 @@ export function useFinanceStore() {
       mutateState(
         (prev) => ({
           ...prev,
-          cardPurchases: prev.cardPurchases.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+          cardPurchases: applyCardPurchaseUpdate(prev.cardPurchases, id, patch),
         }),
         true,
         'Compra do cartão atualizada.'

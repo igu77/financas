@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import type {
   CardPurchase,
@@ -17,6 +17,7 @@ import {
   maskCurrencyInput,
   parseBRLInput,
 } from '../utils/format';
+import { isValidISODate } from '../utils/engine';
 import {
   buildSmartSuggestions,
   filterAutocompleteSuggestions,
@@ -78,7 +79,7 @@ interface EntrySheetProps {
     payload: {
       title: string;
       amount: number;
-      date: string;
+      date?: string;
       status: EntryStatus;
       tagIds: string[];
       notes?: string;
@@ -133,25 +134,63 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
   const [titleFocused, setTitleFocused] = useState(false);
   const [appliedSuggestionKey, setAppliedSuggestionKey] = useState<string | null>(null);
 
+  const wasOpenRef = useRef(false);
+  const lastInitKeyRef = useRef('');
+  const initialDateRef = useRef(defaultDate);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      lastInitKeyRef.current = '';
+      return;
+    }
+
+    const initKey = editingEntry
+      ? `edit:${editingEntry.instanceId}:${editingEntry.date}:${editingEntry.billingDate ?? ''}`
+      : `new:${defaultDate}:${defaultType}`;
+
+    if (wasOpenRef.current && lastInitKeyRef.current === initKey) {
+      return;
+    }
+
+    wasOpenRef.current = true;
+    lastInitKeyRef.current = initKey;
+
     setError('');
     setPendingAction(null);
     setTitleFocused(false);
     setAppliedSuggestionKey(null);
     if (editingEntry) {
       setType(editingEntry.type);
-      setTitle(editingEntry.title.replace(/\s+\([^)]+\)$/, ''));
+      const linkedCard = editingEntry.cardId
+        ? cards.find((c) => c.id === editingEntry.cardId)
+        : undefined;
+      let cleanTitle = editingEntry.title;
+      if (linkedCard && cleanTitle.endsWith(` (${linkedCard.name})`)) {
+        cleanTitle = cleanTitle.slice(0, -(` (${linkedCard.name})`).length);
+      } else if (editingEntry.type === 'assinatura' && editingEntry.cardId) {
+        cleanTitle = cleanTitle.replace(/\s+\([^)]+\)$/, '');
+      }
+      setTitle(cleanTitle);
       setAmountStr(maskCurrencyInput(Math.round(Math.abs(editingEntry.amount) * 100).toString()));
-      setDate(editingEntry.date);
+      const initialEditDate = isValidISODate(editingEntry.billingDate)
+        ? editingEntry.billingDate
+        : isValidISODate(editingEntry.date)
+          ? editingEntry.date
+          : isValidISODate(editingEntry.originalDate)
+            ? editingEntry.originalDate
+            : defaultDate;
+      initialDateRef.current = initialEditDate;
+      setDate(initialEditDate);
       setStatus(editingEntry.status);
-      setSelectedTagIds(editingEntry.tagIds);
+      setSelectedTagIds([...editingEntry.tagIds]);
       setFrequency(editingEntry.frequency);
       setRecurrenceMode(editingEntry.recurrenceMode);
       setInstallments(String(editingEntry.totalInstallments ?? 2));
       setCardId(editingEntry.cardId ?? '');
       setNotes(editingEntry.notes ?? '');
     } else {
+      initialDateRef.current = defaultDate;
       setType(defaultType);
       setTitle('');
       setAmountStr('');
@@ -303,15 +342,18 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
       return;
     }
 
+    const safeDate = isValidISODate(date) ? date : initialDateRef.current;
+
     if (editingEntry) {
       if (isRecurringEdit) {
         setPendingAction('edit');
         return;
       }
+      const dateChanged = safeDate !== initialDateRef.current;
       onSaveEdit('single', editingEntry, {
         title: title.trim(),
         amount: numericAmount,
-        date,
+        date: dateChanged ? safeDate : undefined,
         status,
         tagIds: selectedTagIds,
         notes: notes.trim() || undefined,
@@ -319,7 +361,7 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
         recurrenceMode,
         totalInstallments:
           recurrenceMode === 'fixa' ? Math.max(1, Number.parseInt(installments, 10) || 1) : undefined,
-        cardId: cardId || undefined,
+        cardId: editingEntry.type === 'assinatura' ? cardId || undefined : editingEntry.cardId,
       });
       onClose();
       return;
@@ -333,7 +375,7 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
         totalAmount: numericAmount,
         installments:
           recurrenceMode === 'fixa' ? Math.max(1, Number.parseInt(installments, 10) || 1) : 1,
-        purchaseDate: date,
+        purchaseDate: safeDate,
         tagIds: selectedTagIds,
         notes: notes.trim() || undefined,
       });
@@ -345,7 +387,7 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
       type,
       title: title.trim(),
       amount: numericAmount,
-      date,
+      date: safeDate,
       status,
       tagIds: selectedTagIds,
       frequency: recurrenceMode === 'unica' ? 'unica' : frequency === 'unica' ? 'mensal' : frequency,
@@ -362,10 +404,12 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
   const confirmScopeEdit = (scope: 'single' | 'future') => {
     if (!editingEntry) return;
     const numericAmount = parseBRLInput(amountStr);
+    const safeDate = isValidISODate(date) ? date : initialDateRef.current;
+    const dateChanged = safeDate !== initialDateRef.current;
     onSaveEdit(scope, editingEntry, {
       title: title.trim(),
       amount: numericAmount,
-      date,
+      date: dateChanged ? safeDate : undefined,
       status,
       tagIds: selectedTagIds,
       notes: notes.trim() || undefined,
@@ -373,7 +417,7 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
       recurrenceMode,
       totalInstallments:
         recurrenceMode === 'fixa' ? Math.max(1, Number.parseInt(installments, 10) || 1) : undefined,
-      cardId: cardId || undefined,
+      cardId: editingEntry.type === 'assinatura' ? cardId || undefined : editingEntry.cardId,
     });
     setPendingAction(null);
     onClose();
@@ -648,7 +692,11 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="entry-date" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {type === 'cartao' && cardMode === 'completo' && cardId ? 'Data da compra' : 'Data'}
+                  {type === 'cartao' && cardMode === 'completo' && cardId
+                    ? 'Data da compra'
+                    : type === 'assinatura' && cardId
+                      ? 'Data da cobrança'
+                      : 'Data'}
                 </label>
                 <AppDatePicker
                   id="entry-date"
@@ -658,14 +706,23 @@ export const EntrySheet: React.FC<EntrySheetProps> = ({
                   title={
                     type === 'cartao' && cardMode === 'completo' && cardId
                       ? 'Data da compra'
-                      : 'Data do lançamento'
+                      : type === 'assinatura' && cardId
+                        ? 'Data da cobrança'
+                        : 'Data do lançamento'
                   }
                   ariaLabel={
                     type === 'cartao' && cardMode === 'completo' && cardId
                       ? 'Data da compra'
-                      : 'Data do lançamento'
+                      : type === 'assinatura' && cardId
+                        ? 'Data da cobrança'
+                        : 'Data do lançamento'
                   }
                 />
+                {editingEntry?.billingDate && editingEntry.billingDate !== editingEntry.date && (
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    Fatura em {formatDateBR(editingEntry.date)}
+                  </p>
+                )}
               </div>
 
               <div>

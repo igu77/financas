@@ -386,6 +386,7 @@ export default function App() {
       amount: sub.amount,
       date: sub.date,
       originalDate: sub.date,
+      billingDate: sub.cardId ? sub.date : undefined,
       status: sub.status,
       tagIds: sub.tagIds,
       createdAt: sub.createdAt,
@@ -1016,7 +1017,7 @@ export default function App() {
             store.updateEntrySingleOccurrence(entry.sourceId, entry.occurrenceIndex, {
               title: payload.title,
               amount: payload.amount,
-              date: payload.date,
+              ...(payload.date ? { date: payload.date } : {}),
               status: payload.status,
               tagIds: payload.tagIds,
               notes: payload.notes,
@@ -1025,14 +1026,14 @@ export default function App() {
             store.updateEntryThisAndFuture(entry.sourceId, entry.occurrenceIndex, entry.originalDate, {
               title: payload.title,
               amount: payload.amount,
-              date: payload.date,
+              ...(payload.date ? { date: payload.date } : {}),
               status: payload.status,
               tagIds: payload.tagIds,
               notes: payload.notes,
               frequency: payload.frequency,
               recurrenceMode: payload.recurrenceMode,
               totalInstallments: payload.totalInstallments,
-              cardId: payload.cardId,
+              ...(entry.type === 'assinatura' ? { cardId: payload.cardId } : {}),
             });
           }
         }}
